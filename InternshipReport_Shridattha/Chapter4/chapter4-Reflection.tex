@@ -1,0 +1,97 @@
+\chapter{Reflections}
+The outcome of each internship can be judged by what was delivered and by what was learnt. The results are reported separately for the processor work and the tarpaulin system, followed by a comparison of the learning in the two settings and a common conclusion.
+
+\section{Results}
+\label{c4:sec:results}
+\subsection{Internship 1: Compressed Instruction Support}
+The final regression, run in Verilator and Xcelium, used 100 random streams of RV32I, M, B and compressed instructions, and the log reports ``Random instruction test 100 / 100 : Passed''. JALR, FENCE, FENCE.I, ECALL, EBREAK, CSRRS and CSRRC were outside the mask and remain to be verified; they need changes in the fetch unit and the testbench.
+
+\textbf{Code size.} The RISC-V specification states that typically 50--60\% of instructions in a program can be replaced by compressed ones, giving a 25--30\% code-size reduction \cite{RVSpecUnpriv}. To check this, five small C routines written for this purpose were compiled with Clang 18.1.3 for RV32IMB and RV32IMBC at \texttt{-O2} and their \texttt{.text} sizes compared (Table~\ref{tab:codesize}). The compressed build is 26.7\% smaller, in line with the specification, and the saving ranged from 16\% (\texttt{-O0}) to 30\% (\texttt{-Os}). The routines are illustrative, and the supplied core was not used.
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Code size of five small routines, RV32IMB versus RV32IMBC (bytes).}
+\label{tab:codesize}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Routine} & \textbf{RV32IMB} & \textbf{RV32IMBC} & \textbf{Reduction}\\ \hline
+CRC-32 checksum & 232 & 186 & 19.8\%\\ \hline
+Sorting and search & 192 & 142 & 26.0\%\\ \hline
+Matrix multiply, Fibonacci & 160 & 102 & 36.3\%\\ \hline
+String handling & 248 & 192 & 22.6\%\\ \hline
+State machine & 156 & 102 & 34.6\%\\ \hline
+\textbf{Total} & \textbf{988} & \textbf{724} & \textbf{26.7\%}\\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Internship 2: Smart Tarpaulin System}
+The prototype was tested in the laboratory on a 12~V bench supply, with the backup pack and a \gls{sim} card fitted (Table~\ref{c4:tab:tests}). Tampering was emulated by breaking a sensing path.
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Functional tests of the prototype.}
+	\label{c4:tab:tests}
+	\begin{tabularx}{\textwidth}{|P{2.6cm}|L|L|c|}
+		\hline
+		\textbf{Test} & \textbf{Procedure} & \textbf{Expected behaviour} & \textbf{Result} \\ \hline
+		Deploy and retract & press deploy in Normal, later press retract & cover moves and stops at the limit switch & Pass \\ \hline
+		Lock and release & press lock in Transition, press again in Secured & locks engage in Secured and release to Transition & Pass \\ \hline
+		Emulated tampering & break the sensing path while Secured & Tampered state, motors disabled, locks held, alarm raised & Pass \\ \hline
+		Main power cut & disconnect the main supply while Secured & backup takes over; sensing and alerts continue & Pass \\ \hline
+		Remote alerting & trigger tamper and backup-power events & owner receives \gls{sms} and \gls{mqtt} alerts with location and time & Pass \\ \hline
+	\end{tabularx}
+\end{table}
+
+In every trial of the emulated tamper test, the system detected the breach, entered lock-down and generated the alert. Motion stopped reliably at the limit switches, and monitoring and communication continued on the backup source during the power cut, which defeats an attempt to disable the system by disconnecting the vehicle battery.
+
+Compared with a conventional tarpaulin, which offers manual operation, no feedback and no reporting, the prototype adds motorised deployment, state-controlled locking, continuous monitoring, lock-down on tampering, remote alerts with location and time, and operation on backup power.
+
+
+The proof of concept also has limits. Table~\ref{c4:tab:limits} lists them with the improvement that would address each.
+\begin{table}[H]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Limitations of the prototype and possible improvements.}
+	\label{c4:tab:limits}
+	\begin{tabularx}{\textwidth}{|L|L|}
+		\hline
+		\textbf{Limitation} & \textbf{Possible improvement} \\ \hline
+		detection waits for the scan to reach the broken path & tune the firmware scan rate \\ \hline
+		the breach is not located on the sheet & segmented sensing \\ \hline
+		no position feedback between the end stops & closed-loop actuation \\ \hline
+		tested only in the laboratory, on model-scale hardware & weather-sealed hardware and field trials on a vehicle \\ \hline
+		alerts are neither encrypted nor authenticated & encrypted, authenticated communication integrated with the company's platform \\ \hline
+	\end{tabularx}
+\end{table}
+
+\section{Learning Outcomes}
+\subsection{Technical Knowledge Acquired}
+{\renewcommand{\labelenumi}{\roman{enumi})}
+\begin{enumerate}
+	\item \textbf{RISC-V architecture:} the base \gls{isa}, the M, B and C extensions, and mixed 16-bit and 32-bit instruction handling.
+\item \textbf{\gls{rtl} design, verification and code size:} front-end FIFO and decompression design, random testing against a reference model, and code-size analysis with Clang.
+\item \textbf{Embedded and \gls{iot} systems:} Embedded C and Arduino firmware, peripheral interfacing, state machine control, servo actuation, cellular alerts, battery backup and \gls{cad} based fabrication.
+\end{enumerate}}
+
+\subsection{Soft Skills Acquired}
+Both internships called for planning work against deadlines, explaining design choices clearly, documenting what was done and protecting proprietary information. The emphasis differed. The processor assignment needed independent, methodical debugging and careful reporting of what had and had not been verified. The tarpaulin project needed collaboration on shared hardware and code, discussion of design choices in project reviews, and documentation in a concept note and a user guide.
+
+\subsection{Comparison of the Two Settings}
+The two workplaces differed as much as the work did. Signalchip is an established fabless semiconductor company, where my assignment was individual, centred on a proprietary core and checked through a scripted simulation flow against a reference model. Intugine is a startup, where I worked in a small product team with direct access to leadership, under an \gls{nda}, and progress came through reviewed prototyping phases. Table~\ref{c4:tab:compare} summarises the differences.
+\begin{table}[H]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{How the two internships differed.}
+	\label{c4:tab:compare}
+	\begin{tabularx}{\textwidth}{|P{2.6cm}|L|L|}
+		\hline
+		\textbf{Aspect} & \textbf{Signalchip} & \textbf{Intugine} \\ \hline
+		Domain & semiconductor design & logistics technology \\ \hline
+		Tools & Verilog, Verilator, Xcelium, GTKWave, Clang & Embedded C, Arduino, SolidWorks \\ \hline
+		Standards & RISC-V instruction set specification & \gls{uart}, \gls{spi}, \gls{i2c} and \gls{mqtt} protocols \\ \hline
+		Verification & simulation checked against a reference model & functional tests on a physical prototype \\ \hline
+		My work & individual assignment on a supplied core & part of a project team \\ \hline
+	\end{tabularx}
+\end{table}
+
+\section{Conclusion}
+Compressed-extension support was added to the supplied core by changing fetch, decode and the compression-tag path. All 100 random streams of the final regression passed, and the test routines were 26.7\% smaller at \texttt{-O2}. Future work is verifying the instructions outside the mask.
+
+At Intugine, the team delivered a prototype that detects tarpaulin tampering, locks down and alerts the owner. Together, the two internships taught the discipline of proving a design correct in simulation and that of making hardware, firmware and mechanics work together. For the tarpaulin system, future work includes locating breaches, securing the alerts and running field trials.

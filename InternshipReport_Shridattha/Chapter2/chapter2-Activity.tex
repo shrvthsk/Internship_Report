@@ -1,0 +1,53 @@
+\chapter{Activities of the Department}
+My immediate work environment was the Digital Design division at Signalchip, where the focus was register transfer level design and simulation, and the product development team at Intugine, where hardware, firmware and mechanics were brought together in a prototype. The role, infrastructure and working methods of each are described below.
+
+\section{Department at Signalchip Innovations}
+The internship was carried out in the Digital Design division of Signalchip, where I worked as a Digital Design Intern on the project ``Design and Verification of IPs in RISC-V'', from 11 May to 11 July 2026. This section describes the department's work areas and the environment used for the project.
+
+\subsection{Departmental Role and Objectives}
+My assignment within the Digital Design division was to extend a processor \gls{ip} with a standard instruction set extension and to verify the result, as described in Chapter 3.
+
+\subsection{Technical Infrastructure}
+The work was carried out in a Linux environment using the tools listed in Table~\ref{tab:tools}.
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Tools used in the design and verification flow.}
+\label{tab:tools}
+\begin{tabular}{|P{3.6cm}|P{9.2cm}|}
+\hline
+\textbf{Tool} & \textbf{Purpose}\\ \hline
+Verilog / SystemVerilog & \gls{rtl} design of the processor \gls{ip} blocks\\ \hline
+Verilator & translating the \gls{rtl} into a fast C++ model for simulation and lint\\ \hline
+GTKWave & viewing and debugging waveforms\\ \hline
+Cadence Xcelium & \gls{rtl} simulation and verification\\ \hline
+Clang (RISC-V target) & compiling sample C routines for RV32IMB and RV32IMBC to compare code size\\ \hline
+Shell scripts & command-line simulation setup and regression runs\\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Workflow and Methodologies}
+The project followed a study, design and test flow. The instruction set extension was first studied and its requirements analysed; the \gls{rtl} changes were then designed; and the modified design was tested by simulation, with random instruction streams checked against a reference model and failures debugged using waveforms.
+
+\section{Department at Intugine Technologies}
+\subsection{Departmental Role and Objectives}
+The product development team, led by the \gls{cpo}, turns customer needs into features and new offerings by studying gaps in logistics workflows, building prototypes and judging whether they can become products. During the internship, it was exploring \gls{iot} based cargo security, which led to the \gls{sts}, a \gls{poc} that extends vehicle tracking to the cargo cover itself.
+
+\subsection{Technical Infrastructure}
+Off-the-shelf boards and modules were used for quick experiments, with mechanical parts made in house (Table~\ref{c2:tab:tools}).
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Technical infrastructure used for the Smart Tarpaulin System.}
+	\label{c2:tab:tools}
+	\begin{tabularx}{\textwidth}{|P{3.6cm}|L|}
+		\hline
+		\textbf{Category} & \textbf{Tools and resources} \\ \hline
+		Firmware & Embedded C for an ARM Cortex-M class microcontroller; Arduino framework for the communication gateway \\ \hline
+		Mechanical & SolidWorks, 3D printer and laser cutter \\ \hline
+		Electronics & Development boards and modules, soldering station, multimeter and bench supply \\ \hline
+		Connectivity & 4G \gls{lte} module with \gls{gnss}, \gls{sim} card and test \gls{mqtt} broker \\ \hline
+		Collaboration & Version controlled repository for code, \gls{cad} files and documents \\ \hline
+	\end{tabularx}
+\end{table}
+
+\subsection{Workflow and Methodologies}
+Work moved through four reviewed phases: requirement study, design, implementation, and integration with testing. Test findings were fed back into the design. Each interface was verified before the next subsystem was added, and the design was recorded in a concept note and a user guide.

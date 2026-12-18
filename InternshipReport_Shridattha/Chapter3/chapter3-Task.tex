@@ -1,0 +1,461 @@
+\chapter{Tasks Performed}
+The technical work of the two internships ranged from changing the instruction fetch and decode logic of a processor to building an electromechanical \gls{iot} prototype. Each assignment is presented with its tasks, goal and implementation.
+
+\section{Internship 1: Design and Verification of IPs in RISC-V}
+The assignment was to add support for the RISC-V compressed extension to a processor core supplied by the organisation, and to verify the modified core. The work is described in three parts: instruction set study, fetch and decode design, and verification.
+
+\subsection{Summary of Tasks Performed}
+The tasks carried out during the internship are summarised in Table~\ref{tab:tasks}.
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Tasks performed during the internship.}
+\label{tab:tasks}
+\begin{tabular}{|P{3.6cm}|P{9.4cm}|}
+\hline
+\textbf{Task} & \textbf{Work done}\\ \hline
+\gls{isa} study and requirement analysis & studied the base integer \gls{isa} (RV32I), the M and B extensions and the compressed (C) extension, and measured its code-size benefit on sample routines\\ \hline
+Fetch and decode design & designed the fetch buffers and controller and the decompression stage for compressed instructions\\ \hline
+Verification & tested the design using Verilator and Cadence Xcelium with random instruction streams against a reference model\\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Problem Statement/Goal}
+A core with the base 32-bit integer \gls{isa} and the multiply/divide (M) and bit-manipulation (B) extensions fetches only 32-bit instructions, which increases code size and memory use. The compressed extension addresses this with 16-bit versions of common instructions, but adding it requires changes to instruction fetch and decode that must not alter the programmer-visible architecture, and must be shown correct by simulation against a reference model.
+
+The core was supplied by the organisation as an RV32IMB design and is proprietary, so this report describes only the changes made to the fetch and decode stages, at block level, and does not disclose the rest of the core's internal design. The work reported here was carried out entirely by me: support for the C extension was added to the fetch and decode stages, and the modified core was tested by random simulation. The scope is limited to \gls{rtl} design and \gls{rtl}-level verification.
+
+\subsection{Implementation Details}
+\subsubsection{Background and Related Work}
+RISC-V is an open, modular \gls{isa} \cite{Asanovic2014,RVSpecUnpriv,PattersonWaterman2017}; its design and the rationale for its compressed encoding are documented by Waterman \cite{Waterman2016Thesis,Waterman2016UserISA}, extensions beyond the base are surveyed by Cui \emph{et al.} \cite{Cui2023}, and code density, the motivation for the C extension, was studied by Weaver and McKee \cite{Weaver2009}.
+
+\subsubsection{Instruction Set Study}
+The base integer \gls{isa} has 32 integer registers of width $XLEN=32$ bits and fixed-length 32-bit instructions \cite{RVSpecUnpriv}. Its instructions use six formats (Figure~\ref{fig:formats}) in which the opcode, \texttt{rd}, \texttt{rs1} and \texttt{rs2} fields stay in fixed positions wherever they occur, which keeps the decoder simple \cite{Waterman2016Thesis}. The M extension adds multiplication and division, and the B extension adds bit-manipulation instructions.
+
+\begin{figure}[htb]
+\centering
+\def\u{0.43}
+\newcommand{\fld}[4]{\draw[fill=gray!10] ({\u*(#1)},#2) rectangle ({\u*((#1)+(#3))},{#2+0.5}); \node[font=\scriptsize] at ({\u*((#1)+(#3)/2)},{#2+0.25}) {#4};}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[font=\scriptsize,anchor=east] at (-0.1,5.75) {R};
+\fld{0}{5.5}{7}{funct7}\fld{7}{5.5}{5}{rs2}\fld{12}{5.5}{5}{rs1}\fld{17}{5.5}{3}{f3}\fld{20}{5.5}{5}{rd}\fld{25}{5.5}{7}{opcode}
+\node[font=\scriptsize,anchor=east] at (-0.1,4.65) {I};
+\fld{0}{4.4}{12}{imm[11:0]}\fld{12}{4.4}{5}{rs1}\fld{17}{4.4}{3}{f3}\fld{20}{4.4}{5}{rd}\fld{25}{4.4}{7}{opcode}
+\node[font=\scriptsize,anchor=east] at (-0.1,3.55) {S};
+\fld{0}{3.3}{7}{imm[11:5]}\fld{7}{3.3}{5}{rs2}\fld{12}{3.3}{5}{rs1}\fld{17}{3.3}{3}{f3}\fld{20}{3.3}{5}{imm[4:0]}\fld{25}{3.3}{7}{opcode}
+\node[font=\scriptsize,anchor=east] at (-0.1,2.45) {B};
+\fld{0}{2.2}{7}{imm[12\textbar 10:5]}\fld{7}{2.2}{5}{rs2}\fld{12}{2.2}{5}{rs1}\fld{17}{2.2}{3}{f3}\fld{20}{2.2}{5}{imm[4:1\textbar 11]}\fld{25}{2.2}{7}{opcode}
+\node[font=\scriptsize,anchor=east] at (-0.1,1.35) {U};
+\fld{0}{1.1}{20}{imm[31:12]}\fld{20}{1.1}{5}{rd}\fld{25}{1.1}{7}{opcode}
+\node[font=\scriptsize,anchor=east] at (-0.1,0.25) {J};
+\fld{0}{0}{20}{imm[20\textbar 10:1\textbar 11\textbar 19:12]}\fld{20}{0}{5}{rd}\fld{25}{0}{7}{opcode}
+\node[font=\tiny,anchor=south] at (0,6.05) {31};\node[font=\tiny,anchor=south] at (13.76,6.05) {0};
+\end{tikzpicture}
+\caption{The six 32-bit RISC-V base instruction formats (field widths to scale). Adapted from \cite{RVSpecUnpriv}.}
+\label{fig:formats}
+\end{figure}
+
+The M extension adds eight instructions: MUL, MULH, MULHU and MULHSU for the lower or upper half of the product, and DIV, DIVU, REM and REMU for quotient and remainder. All of them are R-type, share one major opcode and one \texttt{funct7} value, and are told apart by \texttt{funct3}. The B extension adds counting (CLZ, CTZ, CPOP), minimum and maximum, rotation, shifted addition for addresses, single-bit operations and carry-less multiplication. Its instructions use R-type and I-type encodings with \texttt{funct7} values that do not overlap those of the M extension, and they speed up common patterns in cryptography, cyclic redundancy check computation and bit-reversal.
+
+The C extension provides 16-bit versions of common instructions \cite{Waterman2016UserISA,RVSpecUnpriv}:
+\begin{itemize}
+\item the length of an instruction is decided by its two lowest bits: a 32-bit instruction has \texttt{11} in bits [1:0], whereas a 16-bit instruction has \texttt{00}, \texttt{01} or \texttt{10} (Figure~\ref{fig:length});
+\item many formats use 3-bit register fields that address only eight popular registers (\texttt{x8} to \texttt{x15});
+\item there are nine compressed formats: CR, CI, CSS, CIW, CL, CS, CA, CB and CJ;
+\item instructions may start at any 2-byte boundary, so a 32-bit instruction is no longer guaranteed to be 4-byte aligned.
+\end{itemize}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\draw[fill=gray!10] (2.0,0.9) rectangle (4.0,1.4) node[midway]{bits [15:2]};
+\draw[fill=blue!15] (4.0,0.9) rectangle (5.0,1.4) node[midway]{$\neq$ 11};
+\node[anchor=west] at (5.2,1.15) {16-bit (compressed) instruction};
+\draw[fill=gray!10] (0,0) rectangle (4.0,0.5) node[midway]{bits [31:2]};
+\draw[fill=blue!15] (4.0,0) rectangle (5.0,0.5) node[midway]{= 11};
+\node[anchor=west] at (5.2,0.25) {32-bit instruction};
+\node[font=\tiny] at (4.5,1.6) {bits [1:0]};
+\end{tikzpicture}
+\caption{Instruction length is decided by bits [1:0] of the first halfword.}
+\label{fig:length}
+\end{figure}
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Examples of compressed instructions and their 32-bit equivalents \cite{RVSpecUnpriv}.}
+\label{tab:expand}
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Compressed} & \textbf{Meaning} & \textbf{Expands to}\\ \hline
+\texttt{c.addi rd, imm} & add immediate & \texttt{addi rd, rd, imm}\\ \hline
+\texttt{c.li rd, imm} & load immediate & \texttt{addi rd, x0, imm}\\ \hline
+\texttt{c.mv rd, rs2} & register move & \texttt{add rd, x0, rs2}\\ \hline
+\texttt{c.j offset} & jump & \texttt{jal x0, offset}\\ \hline
+\end{tabular}
+\end{table}
+
+As defined by the specification \cite{RVSpecUnpriv}, each compressed instruction maps to exactly one 32-bit instruction (Table~\ref{tab:expand}). Consequently the existing decoder and execution units can be reused, and the changes are confined to instruction fetch, decode and the propagation of a compression tag through the pipeline. The code-size benefit of the extension was measured on sample routines (Section~\ref{c4:sec:results}).
+
+\subsubsection{Compressed Instruction Encoding}
+\textbf{Design goals.} The compressed encoding was defined with five goals \cite{Waterman2015RVC,RVSpecUnpriv}:
+{\renewcommand{\labelenumi}{\roman{enumi})}
+\begin{enumerate}
+\item reduce the code size of typical programs without adding new architectural concepts;
+\item allow decompression as a simple combinational mapping, with no micro-sequencing or instruction fusion;
+\item keep a strict one-to-one correspondence between each compressed instruction and one 32-bit instruction;
+\item reuse the register file and memory interface unchanged;
+\item ensure that no compressed instruction is a valid prefix of a 32-bit instruction, so that decoding is unambiguous.
+\end{enumerate}}
+The extension adds no registers, no control and status registers and no change to exception handling, so it has no effect on the architectural state.
+
+\textbf{Length encoding and quadrants.} The two lowest bits of an instruction parcel give its length: \texttt{11} marks the first parcel of a 32-bit (or longer) instruction, and any other value marks a complete 16-bit instruction. The scheme can be extended, since bits [4:2] equal to \texttt{111} indicate an instruction longer than 32 bits, but only 16-bit and 32-bit encodings are active in RV32. The three values used by compressed instructions divide the encoding space into quadrants, within which bits [15:13] form a 3-bit \texttt{funct3} field \cite{RVSpecUnpriv}. Quadrant Q0 (\texttt{00}) holds memory access and wide-immediate arithmetic on the compressed register map (C.LW, C.SW, C.ADDI4SPN). Quadrant Q1 (\texttt{01}) holds control flow (C.J, C.JAL, C.BEQZ, C.BNEZ) and arithmetic on immediates or compressed registers (C.LI, C.LUI, C.ADDI, C.ADDI16SP, C.ANDI, C.SRLI, C.SRAI, C.SUB, C.XOR, C.OR, C.AND). Quadrant Q2 (\texttt{10}) holds stack-pointer-relative loads and stores and register jumps (C.LWSP, C.SWSP, C.SLLI, C.JR, C.MV, C.JALR, C.ADD, C.EBREAK).
+
+\textbf{Register compression.} To fit two register indices in 16 bits, most formats use a 3-bit field that can name only registers \texttt{x8} to \texttt{x15}, the saved and argument registers of the calling convention; a field value $r$ stands for register \texttt{x}$(r+8)$ (Table~\ref{tab:regmap}). Some formats, such as CR and CSS, keep full 5-bit fields and can reach all 32 registers. The calling convention places the most used registers of compiler generated code in this subset, which maximises the saving \cite{Waterman2016UserISA}.
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Mapping of the 3-bit compressed register field.}
+\label{tab:regmap}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|}
+\hline
+\textbf{Field value} & 000 & 001 & 010 & 011 & 100 & 101 & 110 & 111\\ \hline
+\textbf{Register} & x8 & x9 & x10 & x11 & x12 & x13 & x14 & x15\\ \hline
+\textbf{Calling-convention name} & s0 & s1 & a0 & a1 & a2 & a3 & a4 & a5\\ \hline
+\end{tabular}
+\end{table}
+
+An instruction can be written in 16-bit form when one or more of the following holds \cite{RVSpecUnpriv}: the immediate or address offset is small; one register is the zero register \texttt{x0}, the link register \texttt{x1} or the stack pointer \texttt{x2}; the destination and first source register are identical; or the registers used are the eight popular ones.
+
+\textbf{Immediates.} The immediate fields of compressed instructions are scattered across the instruction word, so that the register fields stay in fixed positions and the decompressor stays simple. For example, the word-aligned offset of C.LW is assembled as \{\texttt{inst[5]}, \texttt{inst[12:10]}, \texttt{inst[6]}, \texttt{00}\}, the 6-bit signed immediate of C.ADDI as \{\texttt{inst[12]}, \texttt{inst[6:2]}\}, and the 11-bit jump offset of C.J from eleven scattered bits plus a zero in the lowest place. The decompressor therefore contains a fixed permutation of bits for each format.
+
+\textbf{Formats.} Table~\ref{tab:cfmt} lists the nine compressed formats with the instructions that use them.
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Compressed instruction formats \cite{RVSpecUnpriv}.}
+\label{tab:cfmt}
+\begin{tabular}{|l|l|>{\raggedright\arraybackslash}p{5.4cm}|>{\raggedright\arraybackslash}p{3.4cm}|}
+\hline
+\textbf{Format} & \textbf{Meaning} & \textbf{Fields (bit positions)} & \textbf{Examples}\\ \hline
+CR & register & funct4 [15:12], rd/rs1 [11:7], rs2 [6:2] & C.MV, C.ADD, C.JR, C.JALR\\ \hline
+CI & immediate & funct3, imm [12], rd/rs1 [11:7], imm [6:2] & C.LI, C.LUI, C.ADDI, C.SLLI\\ \hline
+CSS & stack store & funct3, imm [12:7], rs2 [6:2] & C.SWSP\\ \hline
+CIW & wide immediate & funct3, imm [12:5], rd$'$ [4:2] & C.ADDI4SPN\\ \hline
+CL & load & funct3, imm [12:10], rs1$'$ [9:7], imm [6:5], rd$'$ [4:2] & C.LW\\ \hline
+CS & store & funct3, imm [12:10], rs1$'$ [9:7], imm [6:5], rs2$'$ [4:2] & C.SW\\ \hline
+CA & arithmetic & funct6 [15:10], rd$'$/rs1$'$ [9:7], funct2 [6:5], rs2$'$ [4:2] & C.SUB, C.XOR, C.OR, C.AND\\ \hline
+CB & branch & funct3, offset [12:10], rd$'$/rs1$'$ [9:7], offset [6:2] & C.BEQZ, C.BNEZ\\ \hline
+CJ & jump & funct3, jump target [12:2] & C.J, C.JAL\\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{Compressed multiply and divide.} Beyond the standard formats, the core defines a non-standard set of compressed encodings for the M extension, called RV32MC. The set contains C.MUL, C.MULH, C.MULHSU, C.MULHU, C.DIV, C.DIVU, C.REM and C.REMU. They reuse the register fields of the CA format, with one register serving as first operand and destination, and have the same meaning as their 32-bit counterparts, so multiplication and division also gain the code-size saving.
+
+\subsubsection{Fetch and Decode Design}
+Figure~\ref{fig:blockdia} shows the modified front end. The shaded blocks are new or modified; the existing decoder and execution units are reused.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,node distance=0.45cm,
+blk/.style={draw,rounded corners=2pt,minimum width=2.15cm,minimum height=1.0cm,align=center,fill=gray!10},
+mod/.style={blk,fill=blue!15},
+arr/.style={-{Stealth[length=4pt]}}]
+\node[blk] (mem) {Instruction\\memory};
+\node[mod,right=of mem] (fch) {Fetch:\\2-byte aligned PC\\+ instruction FIFO\\+ PC FIFO};
+\node[mod,right=of fch] (dec) {Decompress\\16-bit $\rightarrow$ 32-bit};
+\node[blk,right=of dec] (dcd) {Existing\\decoder};
+\node[blk,right=of dcd] (ex) {Execute,\\memory,\\write-back};
+\draw[arr] (mem)--(fch);\draw[arr] (fch)--(dec);\draw[arr] (dec)--(dcd);\draw[arr] (dcd)--(ex);
+\draw[arr,dashed] (fch.south) -- ++(0,-0.6) -| node[pos=0.25,below]{compression tag} (dec.south);
+\end{tikzpicture}
+\caption{Modified pipeline front end (shaded blocks are new or modified).}
+\label{fig:blockdia}
+\end{figure}
+
+\textbf{Fetch.} With the C extension the \gls{pc} can be 2-byte aligned, so a 32-bit instruction may straddle a word boundary (Figure~\ref{fig:straddle}), including the boundary between two fetched lines. The fetch unit still reads fixed 8-byte lines from memory, but stores them in a \gls{fifo} at 16-bit granularity, with a second \gls{fifo} that keeps the \gls{pc} of each 16-bit slot. A FIFO controller decides how many 16-bit words to read each cycle (up to two instructions can be issued per cycle), and bits [1:0] of each instruction decide whether it occupies one slot (not \texttt{11}, a complete 16-bit instruction) or two slots (\texttt{11}, a 32-bit instruction). Branch and jump targets that land in the middle of a line are supported by marking the slots before the target as invalid.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\foreach \i/\t in {0/h0,1/h1,2/h2,3/h3}{\draw (\i*1.6,0) rectangle (\i*1.6+1.6,0.55);}
+\draw[fill=blue!10] (0,0) rectangle (1.6,0.55) node[midway]{A (16-bit)};
+\draw[fill=green!12] (1.6,0) rectangle (4.8,0.55) node[midway]{B (32-bit)};
+\draw[fill=blue!10] (4.8,0) rectangle (6.4,0.55) node[midway]{C (16-bit)};
+\draw[very thick,red!70!black] (3.2,-0.15) -- (3.2,0.7);\node[font=\tiny,red!70!black] at (3.2,-0.4) {word boundary};
+\node at (1.6,-0.4) {word 0};\node at (4.8,-0.4) {word 1};
+\foreach \i in {0,1,2,3}{\node[font=\tiny] at (\i*1.6+0.8,0.8) {PC+\the\numexpr 2*\i\relax};}
+\end{tikzpicture}
+\caption{Instruction B starts at a 2-byte boundary and spans two memory words.}
+\label{fig:straddle}
+\end{figure}
+
+\textbf{Alignment principle.} The alignment problem is easiest to see with a one-halfword prefetch buffer. When the \gls{pc} is 4-byte aligned, a 32-bit word is read, its lower half is presented as the current parcel and its upper half is kept in the buffer with a valid flag. When the \gls{pc} is only 2-byte aligned, the buffered halfword is presented first and a new 32-bit read supplies the upper half, in case the instruction turns out to be 32 bits wide. Bits [1:0] of the presented parcel then decide whether 16 or 32 bits are consumed. The implemented design generalises this idea to a \gls{fifo} at 16-bit granularity, fed by 8-byte lines.
+
+The fetch unit consists of three cooperating blocks: a \gls{fifo} controller that decides how many 16-bit words are read each cycle and drives both \glspl{fifo}, an instruction \gls{fifo} that stores the fetched bytes at 16-bit granularity, and a \gls{pc} \gls{fifo} that stores the address of each slot with a validity bit so that every address stays tied to its instruction.
+
+The main mechanisms of the fetch unit are listed in Table~\ref{tab:mech}.
+
+\begin{table}[htb]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Key mechanisms of the fetch unit.}
+\label{tab:mech}
+\begin{tabular}{|P{3.4cm}|P{9.2cm}|}
+\hline
+\textbf{Mechanism} & \textbf{Description}\\ \hline
+16-bit storage & a 32-bit instruction takes two slots and a 16-bit instruction one, instead of moving a whole line as one unit\\ \hline
+Compression tag & two bits state whether the first and second instruction issued in the cycle are compressed, derived from bits [1:0] of each\\ \hline
+Variable-width read & each cycle the controller counts how many 16-bit words (one to four) can be consumed, limited to what the \gls{fifo} holds, and moves the read pointers of both \glspl{fifo} by that amount\\ \hline
+Mid-line targets & memory is read 8 bytes at a time, but a jump may land on any 2-byte boundary; bits [2:1] of the target address give the offset of the first valid instruction and the slots before it are marked invalid\\ \hline
+Boundary protection & after a jump, a multi-slot read stops at the first newly valid slot instead of running into stale ones\\ \hline
+Dual issue & two instructions are issued in one cycle only if both lie fully within the words read, so a second instruction that is 32 bits wide is held back when only its first half has arrived\\ \hline
+Redirect tracking & a flag is set when a new jump or interrupt address arrives and cleared when the corresponding instruction is consumed, which separates stale pre-branch data from the new stream\\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{Decode.} A decompression stage expands each 16-bit instruction into its 32-bit equivalent according to the mapping of Table~\ref{tab:expand}; 32-bit instructions bypass it. A compression tag generated in fetch travels with each instruction. The core also supports a non-standard set of compressed multiply and divide instructions (RV32MC), which are expanded in the same way. If the fetched instruction is 32 bits wide the next \gls{pc} is \gls{pc}+4, and if it is 16 bits wide the next \gls{pc} is \gls{pc}+2. The existing decoder and execution units are reused.
+
+\textbf{Design choice.} Two approaches were considered: parallel decoding, with a separate decoder for 16-bit instructions alongside the 32-bit decoder, and decompress-and-decode. Parallel decoding has lower latency, but decompress-and-decode was chosen because only an expander is added and the existing decoder is reused, which keeps the design simpler. This is the approach recommended by the \gls{rvc} specification, whose design goals include a simple combinational decompression and a one-to-one mapping from each compressed instruction to a 32-bit instruction \cite{Waterman2015RVC}. Open-source cores such as Ibex likewise convert compressed instructions to their 32-bit form in the fetch path \cite{IbexDocs}.
+
+The decompression block does three things: it maps the 3-bit compressed register fields to 5-bit architectural registers, it realigns the scattered immediate fields, and it maps each compressed opcode onto the opcode of its 32-bit equivalent. The registers recovered in this way span the full 5-bit space \texttt{x0} to \texttt{x31}, so later stages see ordinary \texttt{rs1}, \texttt{rs2} and \texttt{rd} fields, exactly as for a native 32-bit instruction.
+
+The block needs two ports beyond the baseline decode interface: an input that carries the compression tag and an output that carries the expanded opcode. Both must be connected at the top level of the decode stage and the fetch unit must be changed in step, otherwise compressed opcodes are silently mis-decoded. The compression tag is also registered in fetch so that it stays aligned with the instruction it describes as both move down the pipeline, and matching tracking signals were added in decode for the instruction and \gls{pc} paths.
+
+\Needspace{17\baselineskip}
+Table~\ref{tab:q0q2} lists further compressed instructions that the decompression block expands, and the 32-bit instruction each becomes \cite{RVSpecUnpriv}.
+
+\begin{table}[H]
+\centering\renewcommand{\arraystretch}{1.15}
+\caption{Further compressed instructions and their 32-bit expansions.}
+\label{tab:q0q2}
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Compressed} & \textbf{Meaning} & \textbf{Expands to}\\ \hline
+\texttt{c.addi4spn rd$'$, nzuimm} & add scaled immediate to \texttt{x2} & \texttt{addi rd$'$, x2, nzuimm}\\ \hline
+\texttt{c.lw rd$'$, uimm(rs1$'$)} & load word & \texttt{lw rd$'$, uimm(rs1$'$)}\\ \hline
+\texttt{c.sw rs2$'$, uimm(rs1$'$)} & store word & \texttt{sw rs2$'$, uimm(rs1$'$)}\\ \hline
+\texttt{c.lwsp rd, uimm} & load word from stack & \texttt{lw rd, uimm(x2)}\\ \hline
+\texttt{c.jr rs1} & jump to register & \texttt{jalr x0, 0(rs1)}\\ \hline
+\texttt{c.add rd, rs2} & add registers & \texttt{add rd, rd, rs2}\\ \hline
+\texttt{c.lui rd, imm} & load upper immediate & \texttt{lui rd, imm}\\ \hline
+\texttt{c.andi rd$'$, imm} & and immediate & \texttt{andi rd$'$, rd$'$, imm}\\ \hline
+\texttt{c.beqz rs1$'$, offset} & branch if zero & \texttt{beq rs1$'$, x0, offset}\\ \hline
+\texttt{c.bnez rs1$'$, offset} & branch if not zero & \texttt{bne rs1$'$, x0, offset}\\ \hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Verification}
+Verilator converts \gls{rtl} into a fast C++ model \cite{Verilator}. The flow has three phases (Figure~\ref{fig:vflow}): translate (parse and lint the \gls{rtl}, then generate C++), build (compile into one native binary) and run (execute it and view the waveform in GTKWave). \gls{rtl} simulation and verification were also carried out in Cadence Xcelium.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,node distance=0.5cm,
+blk/.style={draw,rounded corners=2pt,minimum width=2.2cm,minimum height=0.9cm,align=center,fill=gray!10},
+arr/.style={-{Stealth[length=4pt]}}]
+\node[blk] (rtl) {RTL\\(.v / .sv)};
+\node[blk,right=of rtl] (tr) {Translate\\lint, generate C++};
+\node[blk,right=of tr] (bd) {Build\\native binary};
+\node[blk,right=of bd] (run) {Run\\simulate};
+\node[blk,right=of run,minimum width=1.5cm] (wv) {GTKWave};
+\draw[arr] (rtl)--(tr);\draw[arr] (tr)--(bd);\draw[arr] (bd)--(run);\draw[arr] (run)--(wv);
+\end{tikzpicture}
+\caption{Verilator flow: translate, build and run, followed by waveform debugging.}
+\label{fig:vflow}
+\end{figure}
+
+A testbench generates pseudo-random instruction streams from a configurable mask of enabled instructions. The streams are executed on the \gls{dut} and checked against a reference model (Figure~\ref{fig:tb}), which is a flat behavioural model, with no pipeline or module hierarchy, that keeps its own copy of the architectural state (registers and memory) and executes each instruction directly. The testbench compares the results of the reference model with those of the core cycle by cycle. The streams mix 16-bit and 32-bit instructions, including 32-bit instructions that straddle word boundaries, and mismatches are debugged using waveforms. Instructions were brought up in groups, and the random regression was repeated after each group.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,node distance=0.5cm,
+blk/.style={draw,rounded corners=2pt,minimum width=2.3cm,minimum height=0.9cm,align=center,fill=gray!10},
+arr/.style={-{Stealth[length=4pt]}}]
+\node[blk] (gen) {Testbench random\\instruction generator};
+\node[blk,right=0.8cm of gen,yshift=0.6cm] (dut) {DUT\\(RTL core with RVC)};
+\node[blk,right=0.8cm of gen,yshift=-0.6cm] (ref) {Reference\\model};
+\node[blk,right=0.8cm of dut,yshift=-0.6cm] (cmp) {Compare\\results};
+\node[blk,right=0.6cm of cmp,minimum width=1.6cm] (res) {Pass /\\mismatch};
+\draw[arr] (gen.east)--++(0.4,0)|-(dut.west);\draw[arr] (gen.east)--++(0.4,0)|-(ref.west);
+\draw[arr] (dut.east)-|(cmp.north);\draw[arr] (ref.east)-|(cmp.south);
+\draw[arr] (cmp)--(res);
+\end{tikzpicture}
+\caption{Verification environment: random streams run on the DUT and the reference model.}
+\label{fig:tb}
+\end{figure}
+
+\Needspace{9\baselineskip}
+\textbf{Limits and advantages.} Verilator simulates only the values 0 and 1, so checks against unknown values never succeed; it cannot reach the internals of a hierarchical block with dot notation; it evaluates logic clock by clock, so gate delays are not simulated; and it accepts Verilog and SystemVerilog but not VHDL \cite{Verilator}. It is nevertheless free and open source, places no limit on parallel runs, and its straight-line C++ model runs long random tests much faster than an event-driven simulator.
+
+\section{Internship 2: Smart Tarpaulin System}
+\subsection{Summary of Tasks Performed}
+The internship centred on one team project, the Smart Tarpaulin System. My part covered design and development, including hardware interfacing, embedded implementation and prototype testing.
+
+The project ran in four stages (Table~\ref{c3:tab:tasks}).
+\begin{table}[H]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Stages of the Smart Tarpaulin System project.}
+	\label{c3:tab:tasks}
+	\begin{tabularx}{\textwidth}{|P{4cm}|L|}
+		\hline
+		\textbf{Stage} & \textbf{Work done} \\ \hline
+		Requirement study & cargo security in road freight and the limits of ordinary tarpaulins \\ \hline
+		System design & five block architecture, roll-out mechanism, locks and power supply \\ \hline
+		Control, sensing, alerting & state based controller, tamper sensing and cellular alert gateway \\ \hline
+		Integration and testing & one prototype, tested for motion, locking, tampering, power cut and alerts \\ \hline
+	\end{tabularx}
+\end{table}
+
+\subsection{Problem Statement/Goal}
+Open-bed trucks are tracked by \gls{gps}, but the tarpaulin over their cargo is not watched, so a cut or a lifted cover is often noticed only at delivery. The goal was to demonstrate a system that detects such tampering in real time, deploys and locks the cover safely, keeps working when vehicle power is lost, and reports events with location and time to the owner.
+
+Table~\ref{c3:tab:obj} lists the specific objectives. The system was meant to complement vehicle tracking, not replace it.
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Objectives of the Smart Tarpaulin System.}
+	\label{c3:tab:obj}
+	\begin{tabularx}{\textwidth}{|P{3.2cm}|L|}
+		\hline
+		\textbf{Objective} & \textbf{What the system has to do} \\ \hline
+		Detection & detect cuts through a sensing layer in the tarpaulin \\ \hline
+		Safe operation & permit motion only in safe states and hold a tamper event until an authorised reset \\ \hline
+		Actuation & deploy, retract and lock the cover under motor control \\ \hline
+		Availability & stay active when vehicle power is lost \\ \hline
+		Reporting & report events to the owner with location and time \\ \hline
+	\end{tabularx}
+\end{table}
+
+A conventional tarpaulin is entirely mechanical: it is deployed by hand, has no electronic lock or status feedback, and reports nothing, so tampering is found at delivery, if at all. The proposed system adds motor driven deployment, locking controlled by system state, a display and buzzer, continuous monitoring while secured, \gls{sms} and \gls{mqtt} alerts with location and time, and monitoring that continues on backup power if the vehicle supply is lost.
+
+\subsection{Implementation Details}
+\subsubsection{Background}
+Four ideas underlie the design. \textbf{Continuity sensing.} A closed conductive path passes a logic level from one end to the other. If the path is broken, the level no longer arrives, so a cut can be recognised with a single digital input. Laying paths in two directions increases the chance that a cut of any orientation crosses at least one of them. Reading the paths one at a time through a multiplexer saves controller pins at the cost of scanning time.
+
+\textbf{State machine control.} A \gls{fsm} describes a system as a set of states, the events it accepts in each and the transitions those events cause \cite{Wolf2017}. This suits a security device, because behaviour that is not listed cannot occur. A hierarchical machine, in the sense of Harel's statecharts, places one machine inside a state of another \cite{Harel1987}, which here keeps the motion of the cover separate from the security states.
+
+\textbf{Servo actuation.} A servo is commanded by the width of a periodic pulse, produced by \gls{pwm} \cite{Valvano2012}. In a continuous-rotation servo the pulse width sets direction and speed, not position, so end-of-travel switches are needed to stop the cover at a known place.
+
+\textbf{Publish and subscribe messaging.} In \gls{mqtt}, a device publishes a message to a topic on a broker, and the broker forwards it to every client subscribed to that topic \cite{Banks2014}. The sender does not need to know who the receivers are, so a dashboard or mobile application can be added without changing the device.
+
+
+
+\subsubsection{System Architecture}
+Figure~\ref{c3:fig:arch} shows the five blocks. The control unit takes every security decision. Communication is handled by a separate gateway, so a slow network can delay an alert but cannot stop the lock-down.
+
+\begin{figure}[htb]
+	\centering
+	\begin{tikzpicture}[
+		blk/.style={draw, rounded corners=3pt, align=center, text width=2.9cm, minimum height=1.2cm, font=\scriptsize, fill=gray!10},
+		arr/.style={-{Stealth[length=4pt]}}]
+		\node[blk] (sense) {\textbf{Tamper sensing}\\conductive layer, multiplexer};
+		\node[blk, right=0.9cm of sense] (ctrl) {\textbf{Control unit}\\state machine};
+		\node[blk, right=0.9cm of ctrl] (gw) {\textbf{Gateway}\\display, buzzer, log, 4G and positioning};
+		\node[blk, below=0.8cm of ctrl] (act) {\textbf{Actuation and locking}\\motors, servo locks};
+		\node[blk, below=0.8cm of sense] (user) {\textbf{User inputs}\\buttons, limit switches};
+		\node[blk, below=0.8cm of gw] (own) {\textbf{Owner}\\\gls{sms} and \gls{mqtt} alerts};
+		\draw[arr] (sense)--(ctrl); \draw[arr] (ctrl)--(gw); \draw[arr] (ctrl)--(act);
+		\draw[arr] (user)--(ctrl); \draw[arr] (gw)--(own);
+	\end{tikzpicture}
+	\caption{Functional blocks of the Smart Tarpaulin System (power supply with battery backup feeds all blocks).}
+	\label{c3:fig:arch}
+\end{figure}
+
+Conductive paths run across the tarpaulin in two directions and are scanned one by one through an analog multiplexer. An intact path reads HIGH and a cut path LOW. Scanning is enabled only when the cover is deployed and locked, so its own movement cannot raise an alarm.
+
+The multiplexer lets a single controller input watch many paths. The price is a small and bounded detection delay, because a cut is noticed only when the scan reaches the broken path.
+
+
+
+\subsubsection{Control Unit and State Machine}
+The controller is a hierarchical \gls{fsm} (Figure~\ref{c3:fig:fsm}), which accepts an event only in the states where it is valid \cite{Harel1987,Wolf2017}. Table~\ref{c3:tab:states} summarises the four main states.
+\begin{figure}[htb]
+	\centering
+	\includegraphics[width=0.8\textwidth]{Figures/STS/FSM_transparent}
+	\caption{State machine of the controller.}
+	\label{c3:fig:fsm}
+\end{figure}
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{System states and their behaviour.}
+	\label{c3:tab:states}
+	\begin{tabularx}{\textwidth}{|P{2.2cm}|c|c|c|L|}
+		\hline
+		\textbf{State} & \textbf{Motion} & \textbf{Locks} & \textbf{Monitoring} & \textbf{Behaviour} \\ \hline
+		Normal & Yes & Open & No & user may deploy or retract the cover \\ \hline
+		Transition & No & Open & No & fully deployed; waiting for the lock command \\ \hline
+		Secured & No & Engaged & Yes & continuous tamper monitoring; alerts enabled \\ \hline
+		Tampered & No & Engaged & Latched & lock-down and alerts; manual reset required \\ \hline
+	\end{tabularx}
+\end{table}
+
+The user operates the system with three buttons for deploy, retract and lock or reset. A press that is not valid in the current state has no effect. The Normal state also contains a smaller state machine that tracks whether the cover is open, closing, closed or opening. Table~\ref{c3:tab:trans} lists the transitions between the main states.
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Transitions between the main states.}
+	\label{c3:tab:trans}
+	\begin{tabularx}{\textwidth}{|L|P{2.6cm}|P{2.6cm}|}
+		\hline
+		\textbf{Event} & \textbf{From} & \textbf{To} \\ \hline
+		end-of-travel switch confirms full deployment & Normal & Transition \\ \hline
+		lock command & Transition & Secured \\ \hline
+		release with the lock button & Secured & Transition \\ \hline
+		continuity failure on a sensing path & Secured & Tampered \\ \hline
+		manual reset with unlock & Tampered & Normal \\ \hline
+	\end{tabularx}
+\end{table}
+
+Since motion is allowed only in Normal and monitoring runs only in Secured, the two can never be active together.
+
+\subsubsection{Mechanism, Power and Communication}
+Belt driven sliders on both sides pull the cover over a model cargo bed, and a motor driven roller keeps it taut (Figure~\ref{c3:fig:cad}). The servos use \gls{pwm} control \cite{Valvano2012}, limit switches end the travel, and servo locks hold the cover. The motors are commanded through a multi-channel driver, and the bed was laser cut from \gls{mdf} while most mechanism parts were 3D printed.
+
+\begin{figure}[htb]
+	\centering
+	\includegraphics[width=0.42\textwidth]{Figures/STS/Isometric}
+	\caption{CAD model of the tarpaulin mechanism.}
+	\label{c3:fig:cad}
+\end{figure}
+
+If the 12~V vehicle supply fails, the load moves to a protected lithium-ion pack; motors are then disabled while sensing and alerting continue. The gateway shows status on an \gls{oled} display, sounds a buzzer, logs events, and sends them over \gls{lte} as \gls{sms} and \gls{mqtt} messages \cite{Banks2014}, with position and time from the \gls{gnss} receiver. Peripherals are connected over \gls{uart}, \gls{spi} and \gls{i2c}.
+
+The power arrangement is summarised in Table~\ref{c3:tab:power}. A \gls{bms} protects the backup pack, and the loss of the main supply is itself reported, so disconnecting the vehicle battery neither unlocks the cover nor stops monitoring.
+\begin{table}[htb]
+	\centering\renewcommand{\arraystretch}{1.15}
+	\caption{Operation on the two power sources.}
+	\label{c3:tab:power}
+	\begin{tabularx}{\textwidth}{|P{3.3cm}|P{4.9cm}|L|}
+		\hline
+		\textbf{Function} & \textbf{Vehicle supply (12~V)} & \textbf{Backup battery} \\ \hline
+		Motors & enabled as the state permits & disabled \\ \hline
+		Tamper sensing & active while secured & active while secured \\ \hline
+		State monitoring & active & active \\ \hline
+		Alerts & active & active, including the power-loss event \\ \hline
+	\end{tabularx}
+\end{table}
+
+Figure~\ref{c3:fig:alert} shows how the gateway handles a tamper or power event. \gls{mqtt} was chosen because one published message reaches every subscribed client, such as a dashboard and a mobile application, at the same time.
+\begin{figure}[htb]
+	\centering
+	\begin{tikzpicture}[
+		blk/.style={draw, rounded corners=3pt, align=center, text width=2.3cm, minimum height=1.1cm, font=\scriptsize, fill=gray!10},
+		arr/.style={-{Stealth[length=4pt]}}]
+		\node[blk] (a) {Tamper or power event from the controller};
+		\node[blk, right=0.3cm of a] (b) {Read position and time from \gls{gnss}};
+		\node[blk, right=0.3cm of b] (c) {Convert \gls{utc} to Indian Standard Time};
+		\node[blk, right=0.3cm of c] (d) {Log the event; display and buzzer};
+		\node[blk, right=0.3cm of d] (e) {Send \gls{sms} and \gls{mqtt} over 4G};
+		\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+	\end{tikzpicture}
+	\caption{Handling of an event in the communication gateway.}
+	\label{c3:fig:alert}
+\end{figure}
+
+\subsubsection{Control Firmware}
+The control firmware is written in embedded C and enforces the state rules in its structure: motor commands exist only in the Normal state, tamper scanning runs only in the Secured state, and the Tampered state ignores every input except the authorised reset. Each servo was calibrated individually on the motor driver, since low-cost continuous-rotation servos vary from unit to unit. The gateway firmware, written with the Arduino framework, handles the display, positioning, event logging and cellular alerts, and receives the controller state over a dedicated signal line.
+
+\subsubsection{Integrated Prototype}
+Subsystems were added in order: mechanism, state machine and limit switches, tamper sensing, and finally the gateway and power board. Figure~\ref{c3:fig:prototype} shows the result.
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.46\textwidth]{Figures/STS/STS-2}
+	\caption{Integrated prototype with the tarpaulin retracted.}
+	\label{c3:fig:prototype}
+\end{figure}

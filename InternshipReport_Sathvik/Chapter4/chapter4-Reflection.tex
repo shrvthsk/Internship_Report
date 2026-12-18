@@ -1,0 +1,125 @@
+\chapter{Reflections}
+The value of the internship can be judged in two ways: by whether the prototype did what it was designed to do, and by what the experience taught. The prototype met its objectives in every laboratory test, and the work built technical skills in embedded systems and \gls{iot} along with the professional habits of working in an industry team. The results, the learning outcomes and the conclusions of the internship are presented below.
+
+\section{Results}
+
+\subsection{Test Setup}
+The prototype was tested in the laboratory, powered from a 12~V bench supply standing in for the vehicle supply, with the backup pack connected and a 4G \gls{sim} card with data and \gls{sms} service installed. Tampering was emulated by breaking the sensing path while the system was secured, and power failure was emulated by disconnecting the main supply. Alerts were received on the owner's mobile phone, both as \gls{sms} messages and through an \gls{mqtt} client subscribed to the device's topic. Figure~\ref{c4:fig:closeup} shows the deployment end of the prototype under test, with the tarpaulin and its conductive tracks wound on the roller and the lock servos beside it.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.8\textwidth]{Figures/STS/PrototypeCloseUp}
+	\caption{Deployment end of the prototype during testing}
+	\label{c4:fig:closeup}
+\end{figure}
+
+\subsection{Functional Tests}
+The tests and their outcomes are summarized in Table~\ref{c4:tab:tests}.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Functional test cases and results}
+	\label{c4:tab:tests}
+	\begin{tabularx}{\textwidth}{|c|p{2.9cm}|L|L|c|}
+		\hline
+		\textbf{No.} & \textbf{Test} & \textbf{Procedure} & \textbf{Expected behaviour} & \textbf{Result} \\ \hline
+		T1 & Deployment and retraction & Press deploy in Normal; later press retract. & Tarpaulin moves and stops at the end-of-travel switch; system enters Transition after deployment. & Pass \\ \hline
+		T2 & Locking and release & Press lock in Transition; press again in Secured. & Locks engage and system enters Secured; on release it returns to Transition. & Pass \\ \hline
+		T3 & Emulated tampering & Break the sensing path while Secured. & Tamper detected; system enters Tampered; motors disabled; locks stay engaged; local alarm. & Pass \\ \hline
+		T4 & Power cut and backup & Disconnect the main supply while Secured. & System switches to backup; sensing and alerting continue; actuation inhibited. & Pass \\ \hline
+		T5 & Remote alerting & Trigger tamper and backup-power events. & Owner receives \gls{sms} and \gls{mqtt} alerts with location and time. & Pass \\ \hline
+	\end{tabularx}
+\end{table}
+
+In every trial of the emulated tamper test, the system detected the breach, entered lock-down and generated the alert. Motion stopped reliably at the end-of-travel switches, confirming that the mechanism is never driven past its limits. During the power-cut test, monitoring and communication continued on the backup source, which defeats an attacker who disconnects the vehicle battery.
+
+\subsection{Verification Against Requirements}
+Table~\ref{c4:tab:trace} traces each requirement of Table~\ref{c3:tab:requirements} to the design feature that addresses it and to the evidence that it was met. Every requirement is covered either by a functional test or, for the decoupling requirement, by the order of events in the tamper sequence of Figure~\ref{c3:fig:seqtamper}.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Traceability of requirements to design features and tests}
+	\label{c4:tab:trace}
+	\small
+	\begin{tabularx}{\textwidth}{|c|p{2.75cm}|L|p{1.75cm}|L|}
+		\hline
+		\textbf{Req.} & \textbf{Requirement} & \textbf{Design feature} & \textbf{Evidence} & \textbf{Summary of evidence} \\ \hline
+		R1 & Tamper detection & Continuity sensing through the conductive layer & T3 & Every emulated cut of the sensing path while secured was detected \\ \hline
+		R2 & Controlled actuation & Motor-driven sliders and roller with end-of-travel switches & T1 & The tarpaulin deployed and retracted under motor control and stopped at each end-of-travel switch \\ \hline
+		R3 & Mechanical locking & Servo-driven locks & T2, T3 & Locks engaged on command and stayed engaged in the Secured and Tampered states \\ \hline
+		R4 & Safe state logic & Motion permitted only in the Normal state & T1, T2 & Motion started from the Normal state, and the system moved through Transition and Secured as designed \\ \hline
+		R5 & Tamper latching & Tampered state left only by authorized reset & T3 & After a tamper event the system remained in the Tampered state until reset \\ \hline
+		R6 & Power resilience & Hardware failover to the backup battery & T4 & With the main supply disconnected, sensing and alerting continued on the backup battery \\ \hline
+		R7 & Local alerting & Display, buzzer and event log & T3 & On tampering the buzzer sounded, the display showed a warning and the event was logged \\ \hline
+		R8 & Remote alerting & \gls{sms} and \gls{mqtt} alerts with location and time & T5 & Tamper and backup-power alerts with location and time reached the owner's phone \\ \hline
+		R9 & Decoupling & Lock-down decided locally before any communication & T3 sequence & The controller locked down before the gateway sent any alert \\ \hline
+	\end{tabularx}
+\end{table}
+
+\subsection{Comparison with a Conventional Tarpaulin}
+The difference from a conventional tarpaulin is substantial. A conventional cover is deployed by hand and secured with ropes and hooks, gives no feedback about whether it is still intact, and offers no way of learning about a breach before the vehicle is unloaded. The prototype deploys the cover under motor control and stops it reliably at the end of travel, locks it under the control of the state machine, and monitors it continuously while secured. When tampering occurs, it locks down until an authorized reset, raises a local alarm, records the event, and sends the owner a remote alert with the vehicle's location and the time. It does all of this even after the vehicle's power has been disconnected, which a conventional cover cannot address at all.
+
+\subsection{Relevance to the Organization}
+For Intugine, the project explores a natural extension of its visibility platform. The platform already knows where a shipment is and whether it is on schedule; the Smart Tarpaulin System adds whether the cargo cover has been breached, which is the information that matters most when goods go missing in transit. Because the prototype already reports events with location and time over \gls{mqtt}, the same events could in future flow into the company's control tower, where a tamper alert would become one more exception to be acted upon alongside those it already handles.
+
+The project also demonstrated a way of working that suits such extensions. Starting from a clearly stated problem, defining requirements, building a modular proof of concept and tracing every requirement to evidence gives the organization a sound basis for deciding whether to take the concept to a field pilot, and a documented architecture on which a pilot could build.
+
+\subsection{Limitations}
+The tests also showed the limits of a proof of concept. The sensing shows that a breach occurred but not where on the sheet, and the sequential scanning introduces a short delay; segmented or parallel sensing with faster scanning would address both. The servos have no position feedback between the end stops and are not built for outdoor use, so a production design would need closed-loop actuation and weather-sealed, robust hardware. All validation was carried out in the laboratory with a bench supply, and behaviour under real vehicle power, vibration, load and weather remains to be established in field trials. Finally, alerts are currently sent without encryption or device authentication, and the prototype stands alone rather than reporting into the company's visibility platform. Figure~\ref{c4:fig:roadmap} summarizes how these limitations map onto the steps from the current proof of concept towards a product.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		stg/.style={draw, thick, rounded corners=3pt, align=center, text width=3.2cm,
+			minimum height=2.3cm, font=\small, fill=gray!8},
+		cur/.style={stg, fill=gray!28},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[cur] (a) {\textbf{Proof of concept}\\[2pt] laboratory prototype; architecture validated};
+		\node[stg, right=0.6cm of a] (b) {\textbf{Robust hardware}\\[2pt] closed-loop actuation; weather-sealed build; segmented sensing};
+		\node[stg, right=0.6cm of b] (c) {\textbf{Field pilot}\\[2pt] trials on a vehicle under real power, vibration and weather};
+		\node[stg, right=0.6cm of c] (d) {\textbf{Platform integration}\\[2pt] secure messaging into the visibility platform};
+		\foreach \x/\y in {a/b,b/c,c/d} \draw[arr] (\x) -- (\y);
+	\end{tikzpicture}
+	\caption{Steps from the current proof of concept towards a product}
+	\label{c4:fig:roadmap}
+\end{figure}
+
+\section{Learning Outcomes}
+\textbf{Technical Knowledge Acquired:} The internship built practical competence across the full stack of an embedded product. On the firmware side, I gained experience of embedded C development for an ARM Cortex-M class microcontroller and of Arduino-based development for the gateway, and learned to structure deterministic behaviour as a hierarchical state machine. Interfacing peripherals over \gls{uart}, \gls{spi} and \gls{i2c}, and reading switches and sensors reliably, became routine.
+
+The project also extended into areas beyond firmware. Driving positional and continuous-rotation servos with \gls{pwm} taught the practical need for per-unit calibration, and building the alerting path brought hands-on experience of cellular \gls{sms} and \gls{mqtt} messaging and of satellite positioning data. Designing the battery backup with automatic failover introduced power design for reliability, and modelling the mechanism in SolidWorks for 3D printing and laser cutting added mechanical design to the mix. Planning functional tests and tracing them to requirements gave a structured approach to verification. Together, these extended the microcontroller, communication and control concepts of the college curriculum into a complete prototype, where hardware, firmware and mechanics had to work together under real constraints of power, timing and reliability. Table~\ref{c4:tab:skills} gives an overview of these technical areas.
+
+\begin{table}[H]
+	\centering
+	\caption{Technical areas developed during the internship}
+	\label{c4:tab:skills}
+	\begin{tabularx}{\textwidth}{|p{4.6cm}|L|}
+		\hline
+		\textbf{Technical area} & \textbf{What was learnt} \\ \hline
+		Embedded C and Arduino firmware & Firmware for an ARM Cortex-M class microcontroller and Arduino-based development for the gateway \\ \hline
+		State machine design & Structuring deterministic behaviour as a hierarchical state machine \\ \hline
+		Peripheral interfacing & Connecting peripherals over UART, SPI and I2C, and reading switches and sensors reliably \\ \hline
+		Servo actuation and calibration & Driving positional and continuous-rotation servos with PWM and calibrating each unit \\ \hline
+		Cellular messaging & Sending alerts over SMS and MQTT, and working with satellite positioning data \\ \hline
+		Battery backup and failover & Power design for reliability, with automatic failover to a backup battery \\ \hline
+		CAD and rapid fabrication & Modelling the mechanism in SolidWorks for 3D printing and laser cutting \\ \hline
+		Testing and traceability & Planning functional tests and tracing them to requirements \\ \hline
+	\end{tabularx}
+\end{table}
+
+\textbf{Soft Skills Acquired:} Working in an industry team improved my professional communication, especially explaining design choices within the team and during project reviews. It developed time management against fixed milestones, collaboration on shared hardware and code, and the discipline of documenting work in a concept note and a user guide. Working under a non-disclosure agreement also taught me to handle company information responsibly.
+
+The startup setting added its own lessons. Unlike a laboratory exercise with a fixed specification, the project began with a problem rather than a design, so part of the work was deciding what the system should do before deciding how to build it. Priorities had to be set within a three-month window, which meant choosing a proof of concept that demonstrated the essential behaviour rather than attempting a finished product. Working in a small team also meant taking ownership of whole pieces of the system, from wiring and firmware through to testing, and understanding how each piece affected the others.
+
+\textbf{Challenges Faced:} Several engineering challenges arose during the project, and addressing them was among the most instructive parts of the internship. Low-cost servos differed from unit to unit, so the same command moved them at different speeds; this was solved by calibrating the stop, forward and reverse settings of each motor individually. The cover's own motion could disturb the sensing paths and raise false alarms, which led to enabling sensing only in the Secured state, after full deployment and locking. Having many sensing paths but few controller inputs was resolved by scanning the paths through a multiplexer, accepting a small and bounded delay.
+
+Other challenges came from the environment in which the system must work. Mobile coverage is not always available on the road, so the lock-down, local alarm and logging were kept independent of the network. Disconnecting the vehicle battery could be used to defeat the system, which motivated hardware failover to a backup battery with the motors inhibited to save energy. Finally, faults are hard to isolate in a fully assembled system, which is why the subsystems were integrated one at a time, verifying each interface before adding the next.
+
+\section{Conclusion}
+The internship at Intugine Technologies Pvt. Ltd.\ addressed the absence of tamper monitoring in conventional tarpaulins by developing the Smart Tarpaulin System. Its modular architecture combines continuity-based sensing, a controller running a four-state machine that permits motion only in safe states and latches tamper events, a motor-driven deployment and locking mechanism, a battery backup with automatic failover, and a decoupled gateway that delivers local indication, event logging and 4G alerts with location and time. Laboratory tests confirmed correct deployment and locking, tamper detection with lock-down, continued operation through a power cut, and alert delivery to the owner's phone, and every requirement was traced to a design feature and to evidence that it was met. The work establishes the feasibility of tarpaulin-level tamper awareness as a complement to vehicle tracking.
+
+The work can be taken further through segmented sensing that locates a breach, closed-loop actuation with weather-sealed hardware, field trials on a vehicle under real conditions, and encrypted, authenticated communication integrated with the company's visibility platform. For a first field pilot, it would be valuable to evaluate how well the conductive layer survives repeated rolling, folding and exposure to sun and rain; how long the backup battery sustains monitoring after the vehicle supply is lost; how often mobile coverage gaps delay alerts on typical routes; and what the system would cost per vehicle compared with the value of the cargo it protects. The answers to these questions would show whether the concept is ready to move from proof of concept towards a product. Beyond the prototype, the internship was a valuable experience of carrying an idea from a problem statement to a working system in a professional setting, and of the technical and professional discipline that this requires.
+
+Looking back, the most important lesson was that a reliable system comes from clear structure rather than from any single clever component. Defining the states before writing the firmware, keeping security decisions separate from communication, and integrating one subsystem at a time made the prototype predictable and easy to debug, and the same habits apply to any embedded product. The project also showed how much a working demonstration communicates: a prototype that locks itself and sends an alert when its cover is cut makes the value of an idea far clearer than a description alone.
+
+The internship has strengthened my interest in embedded systems and \gls{iot}, and in particular in products where hardware, firmware and connectivity must work together under real-world constraints. The experience of working within Intugine's product development team, under the guidance of both the organization and the department, has prepared me to approach my final-year project and my professional career with a clearer understanding of how engineering work is planned, built, verified and documented in industry.

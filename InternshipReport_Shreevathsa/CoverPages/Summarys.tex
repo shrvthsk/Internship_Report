@@ -1,0 +1,11 @@
+\addcontentsline{toc}{chapter}{Executive Summary}\vspace{-1cm}
+%Border
+\begin{tikzpicture}[remember picture, overlay]
+	\draw[line width = 4pt] ($(current page.north west) + (0.75in,-0.75in)$) rectangle ($(current page.south east) + (-0.75in,0.75in)$);
+\end{tikzpicture}
+
+This report gives an account of the summer internship undertaken at Intugine Technologies Pvt. Ltd., Bengaluru, from 29 June 2026 to 28 September 2026. Intugine is a supply chain visibility company whose platform helps businesses track shipments and manage logistics in real time. The internship bridged academic study of embedded systems with industrial product development.
+
+The first phase was spent understanding the organization, its products and the problem it wished to explore: open-bed trucks are tracked continuously, yet the tarpaulin protecting their cargo is not monitored, so a cut or partially removed cover is usually discovered only at delivery. I was then integrated into the team developing the Smart Tarpaulin System, a proof of concept for detecting tarpaulin tampering in real time. My work covered hardware interfacing, embedded system implementation and testing of the prototype, carried out through requirement study, architecture and mechanical design, firmware development, and incremental integration.
+
+The internship resulted in a working laboratory prototype that senses cuts in the tarpaulin through a conductive layer, deploys and locks the cover under a state-machine controller that allows motion only in safe states, keeps monitoring on battery backup when the vehicle supply is cut, and alerts the owner over 4G with location and time. In every test of deployment, locking, emulated tampering, power failure and remote alerting, the system behaved as intended. Beyond the technical skills in firmware, interfacing, actuation and system testing, the internship developed teamwork, professional communication, documentation and time management under real deadlines. As the work was carried out under a non-disclosure agreement, this report describes it at the architectural level and withholds implementation details.

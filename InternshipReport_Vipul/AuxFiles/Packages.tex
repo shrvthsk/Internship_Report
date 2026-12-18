@@ -1,0 +1,60 @@
+%Packages
+\usepackage{ecproject}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc, positioning, arrows.meta, decorations.pathreplacing, shapes.geometric}
+\usepackage[a4paper, margin=1in]{geometry}
+\usepackage{float}
+\usepackage{qrcode}
+%%%Page related
+\usepackage{fancyhdr} % for header & footer
+\usepackage[hidelinks]{hyperref}
+\usepackage[toc, nonumberlist]{glossaries} %For Glossaries - to be loaded only after hyperref package
+%\usepackage[automake]{glossaries-extra}
+% For code snippets
+\usepackage[listings]{tcolorbox}
+    \tcbuselibrary{skins,breakable}
+    \tcbuselibrary{theorems}
+%\ifIndentPara
+\usepackage{indentfirst}
+%\fi
+\usepackage{setspace}
+%%%Table Related
+%\usepackage{booktabs}
+%\usepackage{makecell}
+%\usepackage{multirow}
+%\usepackage{multicol}
+\usepackage{array}
+\usepackage{tabularx}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}% Ragged-right flexible column
+\renewcommand{\arraystretch}{1.25}
+
+%%%Layout safeguards (added for the Smart Tarpaulin System report)
+% Captions: bold label, small font, figure caption below and table caption above
+\usepackage[font=small, labelfont=bf, labelsep=colon, justification=centering, skip=6pt]{caption}
+\usepackage{subcaption}
+% Keep every figure/table inside the section it belongs to
+\usepackage[section]{placeins}
+% Never leave a heading at the bottom of a page: demand room for the heading
+% plus a few lines of text, otherwise move the heading to the next page
+\usepackage{needspace}
+\usepackage{etoolbox}
+\pretocmd{\section}{\needspace{5\baselineskip}}{}{}
+\pretocmd{\subsection}{\FloatBarrier\needspace{4\baselineskip}}{}{}% figures stay in their own subsection
+\pretocmd{\subsubsection}{\needspace{4\baselineskip}}{}{}
+% Better justification: avoids text running into the right margin
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+% Header height required by fancyhdr
+\setlength{\headheight}{15pt}
+% No single lines stranded at the top or bottom of a page
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+% Float placement: allow larger figures on text pages before forcing float pages
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}

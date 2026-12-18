@@ -1,0 +1,314 @@
+\chapter{Tasks Performed}
+The internship centred on a single project, the Smart Tarpaulin System, carried through from problem analysis to a tested laboratory prototype. The work was organized into four tasks: understanding the problem, designing the system, building its control, sensing and alerting functions, and integrating and testing the prototype. The tasks, the problem they addressed and the way the system was implemented are described below, at the level of detail permitted by the non-disclosure agreement.
+
+\section{Summary of Tasks Performed}
+The internship ran from 29 June 2026 to 28 September 2026, and my contribution, as part of the project team, covered the design and development of the system, including hardware interfacing, embedded system implementation and testing of the prototype. The work progressed through four tasks.
+
+The first task was \textbf{problem analysis and requirement study}. It examined cargo security in road freight and the limits of conventional tarpaulins, and ended with a clear goal and a set of requirements for the system. The second task, \textbf{architecture, mechanical and power design}, defined a five-block architecture, modelled a motor-driven roll-out mechanism with locks and end-of-travel switches, and designed a power path from the vehicle supply with a battery backup.
+
+The third task, \textbf{control, sensing and alerting}, developed the state-based controller, the tamper sensing scheme and the gateway that provides local indication, event logging and cellular alerts. The fourth task, \textbf{integration and testing}, combined the mechanical, power and control parts into one prototype and tested deployment, locking, tamper detection, power failure and remote alerting.
+
+\section{Problem Statement/Goal}
+Cargo theft and unauthorized access are persistent problems in road freight, particularly for open-bed vehicles whose loads are protected only by a tarpaulin. Logistics systems track the vehicle through \gls{gps}, but the physical integrity of the tarpaulin is not monitored in transit, so a cut or partial removal usually goes unnoticed until delivery. Conventional tarpaulins are entirely mechanical and offer no electronic locking, no status feedback and no means of reporting tampering. Three gaps were identified: the cover's integrity is invisible while the vehicle moves, breaches are discovered late, and the cover itself is passive. Figure~\ref{c3:fig:gap} illustrates this visibility gap.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[lbl/.style={draw, thick, rounded corners=3pt, align=center, font=\small, fill=gray!8, text width=3.6cm},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		% cargo bed and tarpaulin
+		\draw[thick, fill=gray!15] (0,0.4) rectangle (6,1.8);
+		\draw[very thick, fill=gray!35] (0,1.8) .. controls (1.5,2.5) and (4.5,2.5) .. (6,1.8) -- cycle;
+		% cab
+		\draw[thick, fill=gray!10] (6.1,0.4) -- (6.1,2.3) -- (7.3,2.3) -- (8.0,1.4) -- (8.0,0.4) -- cycle;
+		\draw[thick, fill=white] (6.35,1.45) rectangle (7.25,2.1);
+		% chassis and wheels
+		\draw[thick] (-0.2,0.4) -- (8.1,0.4);
+		\foreach \x in {1.2,4.6,7.0} {\draw[thick, fill=gray!60] (\x,0.25) circle (0.45); \draw[fill=white] (\x,0.25) circle (0.15);}
+		% tracker
+		\draw[thick, fill=white] (6.55,2.3) rectangle (7.05,2.65);
+		\node[font=\scriptsize] at (6.8,2.475) {\acrshort{gps}};
+		% labels
+		\node[lbl] (l1) at (10.6,2.5) {\textbf{Vehicle location}\\tracked in real time};
+		\node[lbl] (l2) at (1.0,3.9) {\textbf{Tarpaulin integrity}\\not monitored in transit};
+		\draw[arr] (l1.west) -- (7.1,2.55);
+		\draw[arr] (l2.south) -- (2.0,2.25);
+	\end{tikzpicture}
+	\caption{The visibility gap: the vehicle is tracked, but the integrity of its tarpaulin is not}
+	\label{c3:fig:gap}
+\end{figure}
+
+The goal of the project was to \emph{design and demonstrate a system that detects tarpaulin tampering in real time, deploys and locks the cover under controlled actuation, keeps monitoring through power interruptions, and alerts the owner wirelessly}, complementing rather than replacing existing vehicle tracking.
+
+\subsection{Tamper Scenarios}
+The requirement study considered how a load under a tarpaulin can be compromised and what the system should do in each case. The most direct attack is to cut a slit in the cover and remove goods through it; the system must detect the broken sensing path, lock down and alert the owner. A cover may instead be torn or forced away from its fixings, in which case any sensing path broken by the tear must be detected while the locks stay engaged.
+
+Two further scenarios target the electronics rather than the cover. An attacker may disconnect the vehicle battery to disable the system, so it must switch to a backup battery, keep monitoring and report the loss of power. The vehicle may also simply be outside mobile coverage, so the lock-down, local alarm and event log must work regardless of the network, with the remote alert sent as soon as it can be.
+
+\subsection{Requirements}
+The requirements derived from the goal and the scenarios are listed in Table~\ref{c3:tab:requirements}. Each is traced to the evidence that it was met in Chapter~4.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Requirements of the Smart Tarpaulin System}
+	\label{c3:tab:requirements}
+	\begin{tabularx}{\textwidth}{|c|p{3.6cm}|L|}
+		\hline
+		\textbf{No.} & \textbf{Requirement} & \textbf{Description} \\ \hline
+		R1 & Tamper detection & Detect a cut or tear in the monitored area of the tarpaulin while it is secured. \\ \hline
+		R2 & Controlled actuation & Deploy and retract the tarpaulin under motor control, stopping at the end of travel. \\ \hline
+		R3 & Mechanical locking & Lock the deployed tarpaulin and keep it locked while secured or after tampering. \\ \hline
+		R4 & Safe state logic & Allow motion only in safe states; ignore commands not valid in the current state. \\ \hline
+		R5 & Tamper latching & Hold the tampered condition until an authorized manual reset. \\ \hline
+		R6 & Power resilience & Continue sensing and alerting when the vehicle supply is lost. \\ \hline
+		R7 & Local alerting & Indicate status and tamper events on a display and buzzer, and log events locally. \\ \hline
+		R8 & Remote alerting & Send tamper and power alerts with location and time over a cellular link. \\ \hline
+		R9 & Decoupling & Security decisions must not depend on the availability of the communication link. \\ \hline
+	\end{tabularx}
+\end{table}
+
+\section{Implementation Details}
+
+\subsection{System Architecture}
+The system was organized into five functional blocks, shown in Figure~\ref{c3:fig:arch}. The tamper sensing unit and the user inputs feed the control unit, which makes every security decision and drives the actuation and locking mechanism. The control unit passes its state to a separate communication gateway, which provides local indication and event logging and uses a cellular and location module to reach the owner. Keeping communication out of the control path means that a slow or unavailable network can delay an alert but never prevent the tarpaulin from locking down, which satisfies requirement R9.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		blk/.style={draw, thick, rounded corners=3pt, align=center, text width=3.0cm,
+			minimum height=1.3cm, font=\small, fill=gray!8},
+		arr/.style={-{Stealth[length=2.5mm]}, thick},
+		pwr/.style={-{Stealth[length=2mm]}, dashed, gray!70!black}]
+		\node[blk] (sense) {\textbf{Tamper Sensing}\\conductive layer and multiplexer};
+		\node[blk, right=0.7cm of sense] (ctrl) {\textbf{Control Unit}\\embedded controller running the state machine};
+		\node[blk, right=0.7cm of ctrl] (gw) {\textbf{Communication Gateway}\\display, buzzer and event log};
+		\node[blk, right=0.7cm of gw] (cell) {\textbf{Cellular and Location}\\4G link and positioning};
+		\node[blk, below=0.7cm of sense] (user) {\textbf{User Inputs}\\buttons and limit switches};
+		\node[blk, below=0.7cm of ctrl] (act) {\textbf{Actuation and Locking}\\motors and servo locks};
+		\node[blk, below=0.7cm of cell] (owner) {\textbf{Owner / Cloud}\\\acrshort{sms} and \acrshort{mqtt} alerts};
+		\coordinate (mid) at ($(user.south)!0.5!(owner.south)$);
+		\node[blk, text width=14.6cm, minimum height=0.8cm, anchor=north]
+			(pwr) at ($(mid |- act.south) + (0,-1.0cm)$) {\textbf{Power Management}: vehicle supply with automatic failover to a lithium-ion backup};
+		\draw[arr] (sense) -- (ctrl);
+		\draw[arr] (ctrl) -- (gw);
+		\draw[arr] (gw) -- (cell);
+		\draw[arr] (user) -- (ctrl);
+		\draw[arr] (ctrl) -- (act);
+		\draw[arr] (cell) -- (owner);
+		\draw[pwr] (pwr.north -| user.south) -- (user.south);
+		\draw[pwr] (pwr.north -| act.south) -- (act.south);
+		\draw[pwr] (pwr.north -| gw.south) -- (gw.south);
+		\draw[pwr] (pwr.north -| owner.south) -- (owner.south);
+	\end{tikzpicture}
+	\caption{Functional architecture of the Smart Tarpaulin System (solid: signals, dashed: power)}
+	\label{c3:fig:arch}
+\end{figure}
+
+\subsection{Tamper Sensing}
+Tamper sensing relies on electrical continuity, as illustrated in Figure~\ref{c3:fig:continuity}. A conductive path is laid in the tarpaulin with one end held at the supply voltage and the other end connected to a controller input that is otherwise pulled to ground \cite{Horowitz2015}. While the path is intact, the input reads logic HIGH; once it is cut, the pull-down drags the input to LOW, which the controller treats as a tamper event.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		box/.style={draw, thick, rounded corners=2pt, align=center, minimum height=0.9cm, font=\small, fill=gray!8},
+		trk/.style={very thick}]
+		\node[box, text width=1.8cm] (v1) at (0,0) {Supply};
+		\node[box, text width=2.6cm] (in1) at (8.2,0) {Controller input\\reads \textbf{HIGH}};
+		\draw[trk] (v1.east) -- node[above, font=\small, align=center] {intact conductive\\path in the tarpaulin} (in1.west);
+		\node[font=\small, anchor=west] at (10.0,0) {no tamper};
+		\node[box, text width=1.8cm] (v2) at (0,-1.9) {Supply};
+		\node[box, text width=2.6cm] (in2) at (8.2,-1.9) {Controller input\\reads \textbf{LOW}};
+		\draw[trk] (v2.east) -- (3.5,-1.9);
+		\draw[trk] (4.5,-1.9) -- (in2.west);
+		\node[font=\Large] at (4.0,-1.9) {$\times$};
+		\node[font=\small, above] at (4.0,-1.75) {cut};
+		\node[font=\small, anchor=west] at (10.0,-1.9) {tamper event};
+		\draw[thick] (in2.south) -- ++(0,-0.35) node[below, font=\footnotesize] {pull-down to ground};
+	\end{tikzpicture}
+	\caption{Principle of continuity-based tamper sensing}
+	\label{c3:fig:continuity}
+\end{figure}
+
+Paths run in two directions across the sheet, so that a cut of meaningful length in any direction is very likely to break at least one of them. The paths are scanned one after another through an analog multiplexer, which lets a single controller input monitor many paths at the cost of a small, bounded scanning delay. Sensing is enabled only when the tarpaulin is fully deployed and locked, so the cover's own motion cannot raise a false alarm.
+
+The choice of continuity sensing becomes clear when it is compared with other ways in which a cover could be monitored. Tension or strain sensing could detect a cover being loosened or pulled, but it is affected by wind and shifting loads and needs calibration. Vibration or motion sensing is simple, but on a moving truck it would be prone to false alarms from road vibration. Cameras give rich visual evidence, but they need far more power and data, have blind spots and raise privacy concerns. Continuity sensing, by contrast, produces a simple binary signal, fails safe because a broken wire raises the same alarm as a cut, is unaffected by road vibration, and draws almost no power, which matters on battery backup. Its one limitation is that it shows that a breach occurred rather than exactly where.
+
+\subsection{Control Unit and State Machine}
+The control unit is governed by the hierarchical \gls{fsm} shown in Figure~\ref{c3:fig:fsm}. A state machine permits each action only in specific states and ignores events that are not valid in the current state, which makes the behaviour deterministic and straightforward to verify \cite{Wolf2017,Lee2017}; nesting one machine inside a state keeps it readable \cite{Harel1987,Samek2008}. The Normal state contains a sub-machine that tracks whether the tarpaulin is open, closing, closed or opening.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.88\textwidth]{Figures/STS/FSM}
+	\caption{Finite state machine of the Smart Tarpaulin System controller}
+	\label{c3:fig:fsm}
+\end{figure}
+
+Table~\ref{c3:tab:states} summarizes what each state permits. Because motion is allowed only in Normal and monitoring only in Secured, the two can never run at the same time.
+
+\begin{table}[htbp]
+	\centering
+	\caption{System states and the functions enabled in each}
+	\label{c3:tab:states}
+	\begin{tabularx}{\textwidth}{|p{2.3cm}|c|c|c|L|}
+		\hline
+		\textbf{State} & \textbf{Motion} & \textbf{Locks} & \textbf{Monitoring} & \textbf{Behaviour} \\ \hline
+		Normal & Yes & Open & No & User may deploy or retract the tarpaulin \\ \hline
+		Transition & No & Open & No & Fully deployed; waiting for the lock command \\ \hline
+		Secured & No & Engaged & Yes & Continuous tamper monitoring; alerts enabled \\ \hline
+		Tampered & No & Engaged & Latched & Lock-down; alerts active; manual reset required \\ \hline
+	\end{tabularx}
+\end{table}
+
+Every event produces a predetermined response. A user motion command is checked against the current state before any motion starts, and an end-of-travel switch stops the motion and updates the state. A lock request engages the locks only if the tarpaulin is fully deployed. A detected tamper event disables actuation, keeps the locks engaged and generates an alert, while a loss of primary power moves the system onto its backup without interrupting monitoring. The Tampered state is left only through an authorized manual reset. This fixed mapping from events to responses keeps the behaviour predictable under both normal and abnormal conditions.
+
+\subsection{Operating Sequences}
+Two sequences illustrate how the blocks cooperate. Figure~\ref{c3:fig:seqlock} shows deployment and locking: the user's deploy command starts the motors, the end-of-travel switch stops them and moves the controller to Transition, and the lock command engages the locks and arms tamper monitoring.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		hd/.style={draw, thick, rounded corners=2pt, fill=gray!8, minimum width=2.7cm, minimum height=0.8cm, font=\small\bfseries},
+		msg/.style={-{Stealth[length=2.2mm]}, thick},
+		act/.style={draw, fill=white, rounded corners=2pt, font=\footnotesize, inner sep=2pt}]
+		\foreach \x/\n/\t in {0/U/User, 3.7/C/Control unit, 7.4/A/Actuators, 11.1/G/Gateway}
+			{\node[hd] (\n) at (\x,0) {\t}; \draw[dashed, gray] (\x,-0.4) -- (\x,-7.4);}
+		\draw[msg] (0,-1.0) -- node[above, font=\footnotesize] {deploy} (3.7,-1.0);
+		\draw[msg] (3.7,-1.7) -- node[above, font=\footnotesize] {start sliders and roller} (7.4,-1.7);
+		\draw[msg] (7.4,-2.5) -- node[above, font=\footnotesize] {end-of-travel reached} (3.7,-2.5);
+		\draw[msg] (3.7,-3.2) -- node[above, font=\footnotesize] {stop motors} (7.4,-3.2);
+		\node[act] at (3.7,-3.85) {enter Transition};
+		\draw[msg] (0,-4.6) -- node[above, font=\footnotesize] {lock} (3.7,-4.6);
+		\draw[msg] (3.7,-5.3) -- node[above, font=\footnotesize] {engage locks} (7.4,-5.3);
+		\node[act] at (3.7,-6.0) {enter Secured, start monitoring};
+		\draw[msg] (3.7,-6.8) -- node[above, font=\footnotesize] {state update} (11.1,-6.8);
+	\end{tikzpicture}
+	\caption{Sequence of deploying and locking the tarpaulin}
+	\label{c3:fig:seqlock}
+\end{figure}
+
+Figure~\ref{c3:fig:seqtamper} shows the response to tampering. The broken sensing path is reported to the controller, which latches the Tampered state and holds the locks before the gateway raises the local alarm, records the event and sends the remote alert. The lock-down therefore happens before, and independently of, any communication.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		hd/.style={draw, thick, rounded corners=2pt, fill=gray!8, minimum width=2.7cm, minimum height=0.8cm, font=\small\bfseries},
+		msg/.style={-{Stealth[length=2.2mm]}, thick},
+		act/.style={draw, fill=white, rounded corners=2pt, font=\footnotesize, inner sep=2pt, align=center}]
+		\foreach \x/\n/\t in {0/S/Sensing, 3.7/C/Control unit, 7.4/G/Gateway, 11.1/O/Owner}
+			{\node[hd] (\n) at (\x,0) {\t}; \draw[dashed, gray] (\x,-0.4) -- (\x,-7.0);}
+		\draw[msg] (0,-1.0) -- node[above, font=\footnotesize] {path reads LOW} (3.7,-1.0);
+		\node[act] at (3.7,-1.9) {latch Tampered,\\disable motors, hold locks};
+		\draw[msg] (3.7,-2.9) -- node[above, font=\footnotesize] {tamper signal} (7.4,-2.9);
+		\node[act] at (7.4,-3.8) {buzzer, display warning,\\log event};
+		\draw[msg] (7.4,-4.8) -- node[above, font=\footnotesize] {\acrshort{sms} and \acrshort{mqtt} alert} (11.1,-4.8);
+		\draw[msg] (7.4,-5.5) -- node[above, font=\footnotesize] {location and time} (11.1,-5.5);
+		\draw[msg] (11.1,-6.3) -- node[above, font=\footnotesize] {authorized reset and unlock} (3.7,-6.3);
+	\end{tikzpicture}
+	\caption{Sequence of detecting tampering and alerting the owner}
+	\label{c3:fig:seqtamper}
+\end{figure}
+
+\subsection{Mechanical Design}
+The mechanism, modelled in SolidWorks and shown in Figure~\ref{c3:fig:cad}, uses a belt-driven slider on each side of a model cargo bed to pull the tarpaulin across, while a motor-driven roller at the front winds and unwinds the sheet and keeps it taut. The motors are servos commanded by \gls{pwm} signals through a multi-channel driver \cite{Valvano2012}. Servo-driven locks secure the deployed cover in the Secured and Tampered states, and limit switches at both ends of travel stop the motion deterministically at the fully open and fully closed positions.
+
+
+
+The mechanism was built as modelled. The cargo bed was laser-cut from \gls{mdf}, and the tracks, sliders, belt mounts and switch housings were 3D printed so that parts could be redesigned and replaced quickly during integration.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.7\textwidth]{Figures/STS/Isometric}
+	\caption{CAD model of the proof-of-concept tarpaulin mechanism}
+	\label{c3:fig:cad}
+\end{figure}
+
+\subsection{Power Management}
+The system normally runs from the 12~V vehicle supply. If that fails, hardware switching transfers the load to a lithium-ion backup pack protected by a \gls{bms} \cite{Reddy2011}, without any action by the controller, as shown in Figure~\ref{c3:fig:power}. On backup, the motors are inhibited to conserve energy, while sensing, state monitoring, local indication and alerting stay active. Disconnecting the vehicle battery therefore neither unlocks the cover nor stops monitoring, and the power loss is itself reported to the owner.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		box/.style={draw, thick, rounded corners=3pt, align=center, text width=2.7cm,
+			minimum height=1.2cm, font=\small, fill=gray!8},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[box] (veh) {\textbf{Vehicle supply}\\12~V, primary};
+		\node[box, below=0.6cm of veh] (bat) {\textbf{Backup pack}\\lithium-ion with \acrshort{bms}};
+		\node[box, anchor=west] (sw) at ($(veh.east)!0.5!(bat.east) + (0.8,0)$) {\textbf{Automatic source selection}\\(hardware switching)};
+		\node[box, right=0.8cm of sw] (reg) {\textbf{Regulated supply}};
+		\node[box, right=0.9cm of reg, yshift=1.0cm] (on) {Sensing, control, alerts\\\textit{always active}};
+		\node[box, right=0.9cm of reg, yshift=-1.0cm] (mot) {Motors\\\textit{inhibited on backup}};
+		\draw[arr] (veh.east) -- (sw.west |- veh.east);
+		\draw[arr] (bat.east) -- (sw.west |- bat.east);
+		\draw[arr] (sw) -- (reg);
+		\draw[arr] (reg.east) -- ++(0.4,0) |- (on.west);
+		\draw[arr] (reg.east) -- ++(0.4,0) |- (mot.west);
+	\end{tikzpicture}
+	\caption{Power path with automatic failover to the backup battery}
+	\label{c3:fig:power}
+\end{figure}
+
+\subsection{Communication and Alerting}
+The gateway shows the system status on an \gls{oled} display, sounds a buzzer on tampering and logs time-stamped events locally. For each tamper or power event, it reads the current position and time from the \gls{gnss} receiver \cite{Kaplan2017} and sends the event to the owner as an \gls{sms} and as an \gls{mqtt} message over a 4G \gls{lte} link \cite{Dahlman2014}. \gls{mqtt} was chosen because a single published message reaches every subscribed client, such as a dashboard and a mobile application, at once \cite{Banks2014}, while \gls{sms} reaches the owner even when the phone has no data connection. Because the display, the buzzer and the event log need no network, the system remains useful in areas without coverage, and the remote alert follows once a connection is available.
+
+Positioning data needs some processing before it is useful in an alert. The receiver reports position and time as National Marine Electronics Association sentences, with latitude and longitude in degrees and decimal minutes \cite{NMEA0183}. The gateway parses these sentences as they arrive, converts the coordinates to decimal degrees so that they can be opened directly in a map application, and converts the time from Coordinated Universal Time to Indian Standard Time by adding five hours and thirty minutes, advancing the date when this crosses midnight. Every event is then appended to the log with its time, position, tamper state and power source, so that the local record and the remote alert describe the event in the same way.
+
+\subsection{Design Decisions}
+Several decisions shaped the design, each accepting a trade-off in return for predictability and speed of development. Choosing a state machine for the controller made every behaviour explicit and testable, at the cost of having to define every state and transition in advance. Choosing continuity sensing gave a simple, robust and low-power tamper signal, at the cost of knowing only that a breach had occurred rather than exactly where. Scanning the sensing paths through a multiplexer reduced wiring and controller pins, at the cost of examining the paths one after another rather than all at once, which introduces a short but bounded detection delay.
+
+Two further decisions concerned the prototype's construction and its communication. Prototype-grade motors and 3D-printed locking parts allowed the mechanism to be built and modified quickly, accepting that they were not optimized for strength or outdoor use. Separating the communication gateway from the control unit added a second controller and an interface between them, but it guaranteed that no communication delay or failure could ever hold up a security decision. In each case the choice favoured a system whose behaviour could be demonstrated and trusted over one optimized for production.
+
+\subsection{Hardware and Firmware}
+The electronics were assembled on two boards, shown in Figure~\ref{c3:fig:boards}. The control unit board, on the left, carries the control microcontroller, the motor driver, the gateway controller with its display, buzzer and memory card, the cellular module and the three user buttons. The power distribution board, on the right, carries the backup pack with its \gls{bms}, the regulators and the source-selection circuit.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.828\textwidth]{Figures/STS/ControlPowerBoards}
+	\caption{Control unit board (left) and power distribution board (right) of the prototype}
+	\label{c3:fig:boards}
+\end{figure}
+
+The control firmware, written in embedded C, follows the loop shown in Figure~\ref{c3:fig:flow}. After initialization it repeatedly reads the buttons and end-of-travel switches and dispatches on the current state. The state rules are enforced structurally: motor commands exist only in the Normal state, tamper scanning runs only in the Secured state, and the Tampered state ignores every input except the authorized reset. The motor driver was calibrated individually for each servo, since low-cost continuous-rotation servos vary from unit to unit.
+
+
+
+The gateway firmware, written with the Arduino framework, starts the display, determines which power source is active, configures the cellular module, starts positioning and connects to the \gls{mqtt} broker. In operation it watches the tamper signal from the control unit, keeps the position and time current, updates the display and raises alerts. It communicates with the cellular module over a \gls{uart}, with the memory card over \gls{spi} and with the display over \gls{i2c}.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		st/.style={draw, thick, rounded corners=6pt, align=center, font=\small, fill=gray!8, minimum width=3.2cm, minimum height=0.8cm},
+		pr/.style={draw, thick, align=center, font=\small, fill=gray!8, minimum width=3.2cm, minimum height=0.8cm, text width=3.6cm},
+		dc/.style={draw, thick, diamond, aspect=2.4, align=center, font=\small, fill=gray!8, inner sep=1pt},
+		arr/.style={-{Stealth[length=2.2mm]}, thick}]
+		\node[st] (s) at (0,0) {Start};
+		\node[pr] (i) at (0,-1.8) {Initialize peripherals, release locks};
+		\node[pr] (r) at (0,-3.5) {Read buttons and end-of-travel switches};
+		\node[dc] (d) at (0,-5.5) {Current\\state?};
+		\node[pr, text width=2.6cm] (n) at (-5.4,-8.0) {\textbf{Normal}\\run motion sub-machine};
+		\node[pr, text width=2.6cm] (t) at (-1.8,-8.0) {\textbf{Transition}\\wait for lock};
+		\node[pr, text width=2.6cm] (c) at (1.8,-8.0) {\textbf{Secured}\\scan sensing paths};
+		\node[pr, text width=2.6cm] (x) at (5.4,-8.0) {\textbf{Tampered}\\hold locks, wait for reset};
+		\draw[arr] (s) -- (i);
+		\draw[arr] (i) -- (r);
+		\draw[arr] (r) -- (d);
+		\foreach \b in {n,t,c,x} \draw[arr] (d.south) -- ++(0,-0.5) -| (\b.north);
+		\draw[thick] (n.south) -- ++(0,-0.5) coordinate (nb);
+		\draw[thick] (x.south) -- ++(0,-0.5) coordinate (xb);
+		\draw[thick] (t.south) -- (t.south |- nb);
+		\draw[thick] (c.south) -- (c.south |- nb);
+		\draw[thick] (nb) -- (xb);
+		\draw[arr] (xb) -- ++(2.0,0) |- (r.east);
+	\end{tikzpicture}
+	\caption{Main loop of the control firmware}
+	\label{c3:fig:flow}
+\end{figure}
+
+\subsection{Operating Procedure and Integration}
+Before operation, the wiring, power and firmware are checked: all sensor, actuator and power connections must be secure, the sensing layer connected to the multiplexer, the links between the controllers and the cellular module verified, the antennas connected, the backup battery switched on, both firmware images loaded, and an active \gls{sim} with data and \gls{sms} service inserted. On power-up, the controller initializes, releases the locks and enters the Normal state.
+
+The user deploys the tarpaulin with the deploy button; motion continues until the end-of-travel switch confirms full deployment and the system enters Transition. Pressing the lock button engages the locks, activates tamper sensing and moves the system to Secured. Pressing it again in Secured releases the locks and returns the system to Transition. If continuity is lost while secured, the system enters Tampered, keeps the locks engaged, disables the motors and raises alerts until an authorized reset.
+
+The subsystems were integrated incrementally, starting with the mechanism and actuation, then the state machine and end-of-travel switches, then tamper sensing, and finally the gateway, cellular module and power board.
+
+
+
+These tasks took the project from a problem statement to a working prototype in which the controller monitors the tarpaulin and governs its motion, the mechanism deploys and locks the cover, the gateway delivers local and remote alerts, and the backup pack keeps the system running when the main supply is cut. The results of testing this prototype and the reflections on the internship follow in the next chapter.

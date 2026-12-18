@@ -1,0 +1,78 @@
+\chapter{Profile of the Organization}
+Intugine Technologies Pvt. Ltd.\ is a Bengaluru-based technology company that gives businesses real-time visibility into the movement of their goods. Its platform combines vehicle and shipment tracking with analytics and exception management, and serves manufacturers, shippers, retailers and quick-commerce companies across India. The company's structure, products and services, partners, funding, people, social commitments and professional practices are described below, drawing on its published information.
+
+\section{Organizational Structure}
+Intugine Technologies Private Limited is a Bengaluru-based supply chain technology company established in 2017, specializing in real-time multimodal logistics visibility and supply chain digitization \cite{Intugine2026a}. The company is headquartered in Koramangala, Bengaluru, and operates as a privately held startup. Its leadership comprises three co-founders: Harshit Shrivastava (CEO), Mrinal Rai (CPO), and Ayush Agarwal (CBO) \cite{Intugine2026a}. Figure~\ref{c1:fig:org} illustrates the company's organizational leadership structure and highlights the department in which the internship was undertaken.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		box/.style={draw, thick, rounded corners=3pt, align=center, text width=4.3cm,
+			minimum height=1.2cm, font=\small, fill=gray!8},
+		hl/.style={box, fill=gray!25},
+		con/.style={thick}]
+		\node[box] (co) {\textbf{Intugine Technologies Pvt. Ltd.}\\Bengaluru};
+		\node[box, below=1.0cm of co] (cpo) {\textbf{Chief Product Officer}\\Mrinal Rai};
+		\node[box, left=0.5cm of cpo] (ceo) {\textbf{Chief Executive Officer}\\Harshit Shrivastava};
+		\node[box, right=0.5cm of cpo] (cbo) {\textbf{Chief Business Officer}\\Ayush Agarwal};
+		\node[hl, below=0.9cm of cpo] (team) {\textbf{Product development team}\\Smart Tarpaulin System internship};
+		\draw[con] (co.south) -- ++(0,-0.5) -| (ceo.north);
+		\draw[con] (co.south) -- (cpo.north);
+		\draw[con] (co.south) -- ++(0,-0.5) -| (cbo.north);
+		\draw[con] (cpo.south) -- (team.north);
+	\end{tikzpicture}
+	\caption{Leadership of Intugine Technologies and the placement of the internship}
+	\label{c1:fig:org}
+\end{figure}
+
+The internship was carried out under the guidance of the \gls{cpo}, within the team responsible for product development. Being placed close to the company's leadership meant that the project was guided directly by the person responsible for the company's products.
+
+\section{Products}
+Intugine's offering is a single platform made up of tracking and logistics modules that share the same underlying data, so a customer can follow road, rail and container shipments and manage exceptions from one place \cite{Intugine2026,Intugine2026a}. IntuTrack provides real-time tracking of shipments, while IntuParcel covers \gls{ptl} and parcel shipments. The platform extends this road tracking to container and rail movements, and its \gls{sim}-based tracking follows vehicles through the mobile network. Inplant and yard management modules monitor vehicle movement within factories and yards, and \gls{epod} closes each shipment with a digital proof of delivery.
+
+Two newer products build on this data. Cruise is an agentic control tower that uses \gls{ai} and sensor-based activity sensing to detect and resolve shipment exceptions, and EcoTrace provides visibility of the carbon emissions of logistics operations. Figure~\ref{c1:fig:platform} gives a conceptual view of how the products fit together, based on the company's published description: data from vehicles, mobile networks, sensors and national logistics systems flows into the platform, which presents it to shippers, transporters and logistics teams through its modules.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		box/.style={draw, thick, rounded corners=3pt, align=center, text width=3.4cm,
+			minimum height=1.0cm, font=\small, fill=gray!8},
+		big/.style={draw, thick, rounded corners=3pt, align=center, text width=3.4cm,
+			minimum height=4.8cm, font=\small, fill=gray!20},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[box] (s1) {\acrshort{gps} devices};
+		\node[box, below=0.3cm of s1] (s2) {Mobile network (\acrshort{sim}-based)};
+		\node[box, below=0.3cm of s2] (s3) {Sensors and activity data};
+		\node[box, below=0.3cm of s3] (s4) {National logistics data (\acrshort{ulip})};
+		\node[big, anchor=west] (p) at ($(s1.east)!0.5!(s4.east) + (1.0,0)$) {\textbf{Intugine visibility platform}\\[4pt] tracking, analytics and exception management};
+		\node[box, anchor=west] (m2) at ($(p.east) + (1.0,0)$) {Control tower (Cruise)};
+		\node[box, above=0.4cm of m2] (m1) {Tracking modules\\(\acrshort{ptl}, rail, container)};
+		\node[box, below=0.4cm of m2] (m3) {\acrshort{epod} and EcoTrace};
+		\foreach \s in {s1,s2,s3,s4} \draw[arr] (\s.east) -- (p.west |- \s.east);
+		\foreach \m in {m1,m2,m3} \draw[arr] (p.east |- \m.west) -- (\m.west);
+	\end{tikzpicture}
+	\caption{Conceptual view of the Intugine platform, based on its published description}
+	\label{c1:fig:platform}
+\end{figure}
+
+\section{Services}
+The products are delivered as a \gls{saas} platform, so customers use them without installing their own infrastructure. Around the platform, the company provides product demonstrations, the setting up of logistics control towers, and customer support \cite{Intugine2026,Intugine2026a}, giving each customer a single real-time view of its shipments. The control tower is particularly significant: instead of only showing where shipments are, it is designed to detect and resolve exceptions, so that logistics teams can focus on the shipments that need attention rather than monitor every vehicle.
+
+\section{Business Partners}
+Intugine reports more than 75 client brands across the cement, metal, coal, power and express logistics sectors; customers featured on its website include Furlenco, ProConnect, GoldPlus, Bridgestone and Legrand \cite{Intugine2026}. Its platform data is hosted on \gls{aws} \cite{Intugine2026b}.
+
+Under the Government of India's National Logistics Policy \cite{GovernmentofIndia2022}, the company is integrated with the \gls{ulip}, which gives the platform access to data held in national logistics systems \cite{Intugine2026,GovernmentofIndia2026}. Through this integration the platform can draw on FASTag electronic toll records, which show when a vehicle passes a toll plaza; the Vahan and Sarathi registers of vehicle registrations and driving licences; the \gls{pcs} for port cargo; the Freight Operations Information System of Indian Railways for rail freight; and the Indian Customs Electronic Gateway for import and export cargo. These public data sources complement the company's own tracking, particularly for shipments that change mode between road, rail and sea.
+
+\section{Financial}
+The company does not publicly disclose its financial performance through its official communications. However, financial information obtained from third-party databases that aggregate regulatory filings indicates that Intugine Technologies Private Limited reported revenue of approximately Rs.~15.32 crore in FY 2024--25, accompanied by a net loss of Rs.~5.47 crore. These figures provide an indication of the company's financial performance, although they should be distinguished from independently published or consolidated financial statements \cite{Intugine2026}.
+
+\section{Manpower}
+Intugine is a company with 51--200 employees. During my internship, I worked in a small product development team with direct access to the company's leadership, which made the work environment informal and collaborative.
+
+\section{Societal Concerns}
+Intugine's products contribute to more efficient and sustainable logistics. Real-time visibility reduces idle and transit time, which the company reports at more than one million transit days saved \cite{Intugine2026}. Its EcoTrace module measures the carbon emissions of logistics operations and supports companies in their Business Responsibility and Sustainability Reporting disclosures \cite{Intugine2026,SEBI2021}. The company also contributes to the government's digital logistics infrastructure through its \gls{ulip} integration. Projects such as the Smart Tarpaulin System extend this to cargo security, aiming to reduce the losses that theft causes to shippers, transporters and, ultimately, consumers.
+
+\section{Professional Practices}
+The company follows written security management policies and procedures with periodic risk assessments, and processes personal data in line with India's \gls{spdi} Rules, 2011 \cite{GovernmentofIndia2011}, with a designated grievance officer \cite{Intugine2026b}. Confidentiality is taken seriously: the internship was carried out under a \gls{nda}. Engineering work in the project followed documented practices, including a concept note and a user guide, version-controlled source code, and incremental integration with testing at each stage.
+
+The organization therefore combines a focused product portfolio for logistics visibility with established data-protection and engineering practices, providing a professional setting in which the internship project was carried out within the product development team.

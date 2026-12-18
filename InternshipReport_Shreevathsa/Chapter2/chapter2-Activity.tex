@@ -1,0 +1,103 @@
+\chapter{Activities of the Department}
+While Intugine's platform is built around software, its products depend on data captured from vehicles and cargo in the field. The internship was carried out in the product development team, which explores new ways of capturing such data, including hardware proofs of concept that extend the company's visibility from the vehicle down to the cargo itself. The team's role, the infrastructure it uses, the way its work is organized and my own responsibilities within it are described below.
+
+\section{Departmental Role and Objectives}
+The product development team, guided by the company's \gls{cpo}, is responsible for turning customer problems into product features and new offerings. Its role in the product lifecycle spans identifying gaps in existing logistics workflows, defining requirements, building and evaluating prototypes, and handing validated concepts over for productization. Figure~\ref{c2:fig:lifecycle} shows this progression and the stages covered by the internship project.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		stg/.style={draw, thick, rounded corners=3pt, align=center, text width=2.35cm,
+			minimum height=1.3cm, font=\small, fill=gray!8},
+		done/.style={stg, fill=gray!28},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[done] (a) {\textbf{Problem discovery}};
+		\node[done, right=0.45cm of a] (b) {\textbf{Concept and architecture}};
+		\node[done, right=0.45cm of b] (c) {\textbf{Proof of concept}};
+		\node[stg, right=0.45cm of c] (d) {\textbf{Field pilot}};
+		\node[stg, right=0.45cm of d] (e) {\textbf{Product\-ization}};
+		\foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[arr] (\x) -- (\y);
+		\draw[thick, decorate, decoration={brace, amplitude=6pt, mirror}]
+			([yshift=-0.2cm]a.south west) -- node[below=8pt, font=\small] {covered by the internship project} ([yshift=-0.2cm]c.south east);
+	\end{tikzpicture}
+	\caption{Stages of product development and the stages covered by the internship}
+	\label{c2:fig:lifecycle}
+\end{figure}
+
+The team's objectives during the internship period included evaluating \gls{iot}-based approaches to cargo security \cite{AlFuqaha2015,Gubbi2013}, which led to the \gls{sts}, a \gls{poc} for detecting tampering of tarpaulin covers on open-bed trucks. The project complemented the company's vehicle-level tracking by adding awareness of the cargo cover's integrity. Its purpose was to establish technical feasibility, so that a later pilot and productization could build on a validated architecture.
+
+\section{Technical Infrastructure}
+The hardware and software environment used for the project is summarized in Table~\ref{c2:tab:tools}. Prototyping relied on readily available development boards and modules so that ideas could be tested quickly, together with in-house fabrication for mechanical parts.
+
+\begin{table}[H]
+	\centering
+	\caption{Technical infrastructure used during the internship}
+	\label{c2:tab:tools}
+	\begin{tabularx}{\textwidth}{|p{4.3cm}|L|}
+		\hline
+		\textbf{Category} & \textbf{Tools and resources} \\ \hline
+		Embedded development & Embedded C toolchain for an ARM Cortex-M class microcontroller; Arduino framework for the communication gateway \\ \hline
+		Mechanical design & SolidWorks for \gls{cad} modelling; 3D printer and laser cutter for fabricating parts \\ \hline
+		Electronics & Development boards and modules, perforated boards, soldering station, multimeter and bench power supply \\ \hline
+		Connectivity & 4G \gls{lte} module with \gls{gnss}, \gls{sim} card with data and \gls{sms} service, test \gls{mqtt} broker \\ \hline
+		Collaboration & Version-controlled repository for source code, \gls{cad} files and documentation \\ \hline
+	\end{tabularx}
+\end{table}
+
+The infrastructure was chosen for speed of iteration rather than for production. Development boards allowed firmware to be written and tested before any custom circuit was built, perforated boards allowed circuits to be rewired as the design evolved, and 3D printing allowed mechanical parts to be redesigned and reprinted quickly. A test \gls{mqtt} broker allowed alerts to be received on a phone without setting up dedicated cloud infrastructure.
+
+\section{Workflow and Methodologies}
+The project followed a phased prototyping workflow, shown in Figure~\ref{c2:fig:workflow}. Each phase produced an output that was reviewed before the next began, and findings from testing were fed back into the design.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		stp/.style={draw, thick, rounded corners=3pt, align=center, text width=3.0cm,
+			minimum height=1.4cm, font=\small, fill=gray!8},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[stp] (a) {\textbf{Requirement study}\\problem analysis};
+		\node[stp, right=0.6cm of a] (b) {\textbf{Design}\\architecture, mechanism and power};
+		\node[stp, right=0.6cm of b] (c) {\textbf{Implementation}\\firmware and hardware};
+		\node[stp, right=0.6cm of c] (d) {\textbf{Integration and testing}\\prototype validation};
+		\draw[arr] (a) -- (b);
+		\draw[arr] (b) -- (c);
+		\draw[arr] (c) -- (d);
+		\draw[arr, dashed] (d.south) -- ++(0,-0.6) -| node[pos=0.25, below, font=\small] {design refinement from test results} (b.south);
+	\end{tikzpicture}
+	\caption{Phased prototyping workflow followed in the project}
+	\label{c2:fig:workflow}
+\end{figure}
+
+\subsection{Incremental Integration}
+Subsystems were integrated one at a time, with each interface verified before the next subsystem was added, as shown in Figure~\ref{c2:fig:integration}. The mechanism and its actuation came first, followed by the state machine and limit switches, then tamper sensing, and finally the communication gateway, cellular module and power board. Because only one new element was introduced at each step, any fault could be traced to the most recent change, which kept debugging short and predictable.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		stp/.style={draw, thick, rounded corners=3pt, align=center, text width=3.3cm,
+			minimum height=1.1cm, font=\small, fill=gray!8},
+		arr/.style={-{Stealth[length=2.5mm]}, thick}]
+		\node[stp] (s1) at (0,0) {\textbf{Step 1}\\mechanism and actuation};
+		\node[stp] (s2) at (3.9,1.2) {\textbf{Step 2}\\state machine and limit switches};
+		\node[stp] (s3) at (7.8,2.4) {\textbf{Step 3}\\tamper sensing};
+		\node[stp] (s4) at (11.7,3.6) {\textbf{Step 4}\\gateway, cellular module and power board};
+		\draw[arr] (s1.east) -| node[pos=0.25, below, font=\footnotesize] {verify} (s2.south);
+		\draw[arr] (s2.east) -| node[pos=0.25, below, font=\footnotesize] {verify} (s3.south);
+		\draw[arr] (s3.east) -| node[pos=0.25, below, font=\footnotesize] {verify} (s4.south);
+	\end{tikzpicture}
+	\caption{Order in which the subsystems were integrated}
+	\label{c2:fig:integration}
+\end{figure}
+
+\subsection{Documentation}
+The design was documented throughout. A concept note recorded the system-level architecture, the description of each subsystem, the functional behaviour in each state, the prototype validation, the design decisions and trade-offs, and the limitations and future scope. A user guide recorded the operational view: power-up and initialization, the operating states, a pre-operation checklist, the user controls and indicators, and the expected behaviour during tampering and power failure. Source code and \gls{cad} files were kept in a version-controlled repository alongside these documents.
+
+\subsection{Confidentiality}
+All work was treated as confidential under the \gls{nda} signed with the company. Accordingly, design files, source code and internal documents are not reproduced in this report, which describes the project at the architectural level and withholds implementation details such as component selection, circuit details, firmware source and configuration.
+
+\section{Role in the Project Team}
+The \gls{sts} was developed by a four-member team. My responsibilities, as recorded in the internship completion certificate, covered the design and development of the system, including hardware interfacing, embedded system implementation and testing of the prototype.
+
+On the design side, this meant contributing to the system architecture, to the state-based control behaviour and to the division of functions between the control unit and the communication gateway. Hardware interfacing involved connecting the sensing layer, the buttons and end-of-travel switches, the motor driver, the display, buzzer and memory card, and the cellular module to the two controllers, and verifying each interface as it was added. Embedded system implementation covered writing and debugging the firmware for both the control unit and the gateway. Finally, testing of the prototype involved carrying out the functional tests of deployment, locking, tamper detection, power failure and remote alerting described in Chapter~4.
+
+The team's clear product-development role, its quick-turnaround prototyping environment and its disciplined, documented workflow provided the setting for the tasks described in the next chapter.
