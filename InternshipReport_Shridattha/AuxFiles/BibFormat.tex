@@ -1,0 +1,27 @@
+%% IEEE reference formatting on top of biblatex style=ieee. Load after \addbibresource.
+%% Web pages: Author. "Title." Date (if known). Accessed: Mon. D, Year. [Online]. Available: URL
+\ExecuteBibliographyOptions{urldate=long}% prints "Dec. 8, 2026"
+\DeclareFieldFormat{urldate}{Accessed\addcolon\space#1}
+\DeclareBibliographyDriver{online}{%
+  \usebibmacro{bibindex}%
+  \usebibmacro{begentry}%
+  \usebibmacro{author/editor+others/translator+others}%
+  \setunit{\adddot\addspace}%
+  \usebibmacro{title}%
+  \setunit{\adddot\addspace}%
+  \printlist{organization}%
+  \setunit{\adddot\addspace}%
+  \usebibmacro{date}%
+  \setunit{\adddot\addspace}%
+  \printurldate%
+  \setunit{\adddot\addspace}%
+  \printfield{url}%
+  \usebibmacro{finentry}}
+%% Keep URLs compact and break them only at punctuation, never inside "https".
+\setcounter{biburllcpenalty}{10000}
+\setcounter{biburlucpenalty}{10000}
+\setcounter{biburlnumpenalty}{10000}
+\biburlbigskip=0mu\relax
+\appto\biburlsetup{\def\UrlBigBreaks{}\appto\UrlBreaks{\do\-}}% no break after "https:"
+\urlstyle{same}% URLs in the text font, as in IEEE publications
+\AtBeginBibliography{\emergencystretch=3em}
