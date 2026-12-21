@@ -13,25 +13,45 @@ Cargo theft and unauthorized access are persistent problems in road freight, par
 
 \begin{figure}[htbp]
 	\centering
-	\begin{tikzpicture}[lbl/.style={draw, thick, rounded corners=3pt, align=center, font=\small, fill=gray!8, text width=3.6cm},
-		arr/.style={-{Stealth[length=2.5mm]}, thick}]
-		% cargo bed and tarpaulin
-		\draw[thick, fill=gray!15] (0,0.4) rectangle (6,1.8);
-		\draw[very thick, fill=gray!35] (0,1.8) .. controls (1.5,2.5) and (4.5,2.5) .. (6,1.8) -- cycle;
+	\begin{tikzpicture}[
+			callout/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=left, fill=white,
+				text width=4.3cm, inner sep=6pt, font=\small},
+			lead/.style={black!70, line width=0.6pt, {Circle[length=1.6mm]}-},
+			okmark/.style={circle, draw=black, line width=0.7pt, fill=black!80, minimum size=5mm, inner sep=0pt},
+			nomark/.style={circle, draw=black, line width=0.7pt, fill=white, minimum size=5mm, inner sep=0pt}]
+		% ground
+		\draw[black!40, line width=0.5pt] (-0.6,-0.2) -- (8.6,-0.2);
+		% chassis rail
+		\draw[line width=0.8pt, fill=black!55] (-0.15,0.35) rectangle (7.95,0.6);
+		% cargo bed (side board)
+		\draw[line width=0.8pt, fill=black!8] (0,0.6) rectangle (5.9,1.5);
+		% tarpaulin over the load
+		\draw[line width=0.8pt, fill=black!30] (0,1.5) -- (0,1.75) .. controls (0.4,2.45) and (5.5,2.45) .. (5.9,1.75) -- (5.9,1.5) -- cycle;
+		% tie-down straps
+		\foreach \x in {1.0,2.3,3.6,4.9} \draw[black!65, line width=0.6pt] (\x,0.6) -- (\x,{1.75+0.42*sin(180*\x/5.9)});
 		% cab
-		\draw[thick, fill=gray!10] (6.1,0.4) -- (6.1,2.3) -- (7.3,2.3) -- (8.0,1.4) -- (8.0,0.4) -- cycle;
-		\draw[thick, fill=white] (6.35,1.45) rectangle (7.25,2.1);
-		% chassis and wheels
-		\draw[thick] (-0.2,0.4) -- (8.1,0.4);
-		\foreach \x in {1.2,4.6,7.0} {\draw[thick, fill=gray!60] (\x,0.25) circle (0.45); \draw[fill=white] (\x,0.25) circle (0.15);}
-		% tracker
-		\draw[thick, fill=white] (6.55,2.3) rectangle (7.05,2.65);
-		\node[font=\scriptsize] at (6.8,2.475) {\acrshort{gps}};
-		% labels
-		\node[lbl] (l1) at (10.6,2.5) {\textbf{Vehicle location}\\tracked in real time};
-		\node[lbl] (l2) at (1.0,3.9) {\textbf{Tarpaulin integrity}\\not monitored in transit};
-		\draw[arr] (l1.west) -- (7.1,2.55);
-		\draw[arr] (l2.south) -- (2.0,2.25);
+		\draw[line width=0.8pt, fill=black!12] (6.05,0.6) -- (6.05,2.35) -- (7.15,2.35) -- (7.95,1.45) -- (7.95,0.6) -- cycle;
+		\draw[line width=0.6pt, fill=white] (6.3,1.5) -- (6.3,2.1) -- (7.05,2.1) -- (7.55,1.5) -- cycle;
+		\draw[line width=0.6pt] (6.9,0.75) -- (6.9,1.35);
+		% wheels
+		\foreach \x in {1.1,4.6,6.95} {
+			\draw[line width=0.8pt, fill=black!75] (\x,0.25) circle (0.45);
+			\draw[line width=0.5pt, fill=black!15] (\x,0.25) circle (0.2);
+			\fill[black!75] (\x,0.25) circle (0.05);}
+		% GPS tracker on cab roof
+		\draw[line width=0.8pt, fill=white, rounded corners=1.5pt] (6.15,2.35) rectangle (7.25,2.95);
+		\node[font=\footnotesize\bfseries] at (6.7,2.65) {\acrshort{gps}};
+		\draw[line width=0.7pt] (7.05,2.95) -- (7.05,3.3);
+		\foreach \r in {0.18,0.32,0.46} \draw[black!70, line width=0.6pt] ($(7.05,3.3)+(40:\r)$) arc (40:-40:\r);
+		% callouts
+		\node[callout, anchor=west] (c1) at (8.6,2.75) {\textbf{Vehicle location}\\Tracked in real time};
+		\node[okmark] at (c1.north east) {};
+		\draw[white, line width=0.9pt] ($(c1.north east)+(-0.12,0.0)$) -- ++(0.08,-0.09) -- ++(0.16,0.2);
+		\node[callout, anchor=south] (c2) at (2.95,3.4) {\textbf{Tarpaulin integrity}\\Not monitored in transit};
+		\node[nomark] at (c2.north east) {};
+		\draw[line width=0.9pt] ($(c2.north east)+(-0.1,-0.1)$) -- ++(0.2,0.2) ($(c2.north east)+(-0.1,0.1)$) -- ++(0.2,-0.2);
+		\draw[lead] (7.25,2.75) -- (c1.west |- 7.25,2.75) ;
+		\draw[lead] (2.95,2.1) -- (c2.south);
 	\end{tikzpicture}
 	\caption{The visibility gap: the vehicle is tracked, but the integrity of its tarpaulin is not}
 	\label{c3:fig:gap}
